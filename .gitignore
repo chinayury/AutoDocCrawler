@@ -1,0 +1,41 @@
+# 依赖
+node_modules/
+
+# 运行期数据（含明文 API Key / Cookie 的 data/config.json、SQLite 库、DB 备份）
+data/
+
+# 抓取产物（每次爬取生成）
+output/
+
+# 历史遗留的孤立抓取产物树（端口 18986 遗留，无代码读取）
+targets/
+
+#发布快照/回滚包（tar.gz体积大，仅留档不入库）
+backup/
+scripts/deploy69/*.tar.gz
+
+# 通用残留
+*.bak
+*.log
+npm-debug.log*
+.DS_Store
+
+# 测试产物
+test-results/
+tests/e2e/**/results*.json
+tests/e2e/**/t3-result.json
+
+# 敏感配置（S-09-04：.env 只保留占位模板，真实密钥不入库不打包）
+.env
+.env.*
+!.env.example
+*-secrets/
+
+# 交付归档
+docs-archive/
+
+# Python 字节码缓存（deploy69 脚本运行残留）
+__pycache__/
+
+# ZCode 工作流草稿与运行残留（本机工具产物）
+.zcode/

@@ -1,0 +1,17 @@
+node_modules
+data
+output
+.zcode*
+*.log
+fixture-site/node_modules
+backup/
+app.db
+*.bak
+tests/
+docs/
+targets/
+.env
+.env.*
+!*.env.example
+*-secrets/
+docs-archive/

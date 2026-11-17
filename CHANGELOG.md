@@ -1,0 +1,65 @@
+# CHANGELOG
+
+> 只追加，不修改历史记录。条目格式：日期 | 改动类型 | 受影响文件 | 变更详情。
+> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.1.0）。
+
+## [v0.1.0] 2026-11-18 · 定版基线（全新初始化）
+
+类型：版本基线重置（清理冗余 + 文档收敛 + Git 历史重建；无代码功能变更，版本号保持 v0.1.0）
+
+> 本条目为 v0.1.0 全新基线的**首条记录**。定版前的历史变更明细（2026-11-02 至 2026-11-18 各轮，
+> 含 25 张任务卡全量排查修复轮、四轮同类借鉴落地、视觉体系 V1→V4 演进、schema v1→v5 迁移等）
+> 已随旧 Git 历史一并归档于仓库外备份包
+> `AutoDocCrawler-重置前备份-20261118_054739.zip`（同级目录，含旧 .git、重置前全部文档与
+> CHANGELOG 全文）；现行功能的逐条明细见 `docs/BUG修复清单-[V0.1.0]-[20261117].md`、
+> `docs/功能优化与新增日志-[V0.1.0]-[20261117].md`、`docs/版本迭代说明-[V0.1.0]-[20261117].md`。
+
+### ① 定版功能全景（以最终代码为准）
+
+- **采集引擎**：`plan → download → convert → store → record` 五阶段流水线；任务/目标两级模型、
+  目标级状态与租约重试；URL 变体（www / http(s) / 尾斜杠 / index.html）归一去重；每 host 令牌桶
+  限流 + 指数退避 + 429 独立退避预算；200 反爬挑战页内容级检测（cloudflare / awswaf / Incapsula）
+  软失败分流；失败按原因分类计数不耗尽任务级额度。
+- **四通道**：`api`（OpenAPI/XHR 数据接口）> `kb`（zip/tar/pdf/epub 归档下载）> `repo`
+  （GitHub/Gitee tarball 镜像）> `crawl`（HTML 站点抓取）> `gated`（不可达如实标记）。
+- **站点抓取合规**：robots.txt RFC9309（log/enforce/off）、sitemap 发现与显式导入（lastmod 三段
+  合理性校验）、分页展开预算、`includePaths`/`excludePaths` 白黑名单、Retry-After 全域退让、
+  Crawl-delay 节律消费。
+- **转换质量**：cheerio 抽正文 + turndown/GFM；代码围栏语言标注、WP 块形态互逆、表格
+  colspan/rowspan 钳制与数据表/布局表判分、主内容提空回退、H1 前残留后置、长列表折叠
+  `<details>`、五因子复合剪枝（opt-in）、转换指纹 contentVersion。
+- **持久化与续跑**：SQLite WAL；启动对账把残留标记 interrupted，resume 只补未完成目标；僵尸租约
+  条件 SQL 回收；周期重归档 `rearchiveIntervalMs` 无需外部 cron；完整性五类校验 + content_fidelity
+  转换保真门禁（字数损失率 + 围栏/表格守恒）。
+- **WordPress 发布**：任务产物批量发布（逐章节/整站合一、dryRun、远端漂移对账、`wpConflictPolicy`
+  冲突拦截 skip/overwrite、站内链接 permalink 改写、sha 幂等闸、图片 sidecar 防重复上传）；
+  发布中心单篇发布（front-matter、查重归一、本地图转存 `imageBaseDir`、特色图自动生成）；
+  **定时发布策略**（off 每日一篇 / fixed 定点 / random 随机时段，v1/v2 双游标、失败归还槽位、
+  重启续增，未来时间交 WP 原生 future）；`admin --daemon` 守护模式（kv 心跳 + 停止标志优雅退出，
+  `GET /api/schedule/heartbeat` / `POST /api/schedule/stop` 观测端点）。
+- **MinIO / S3 图床**：内容寻址幂等上传、冲突策略 rename/overwrite/skip、公开直链或预签名、
+  连接自检自动建桶、反代子路径前缀支持。
+- **LLM 智能链路（可选）**：关键词自主模式（发现→侦察→决策→执行→自愈，无 Key 退化为规则树）；
+  SenseNova / MiniMax / 自定义 OpenAI 兼容端点；文本与生图模型独立。
+- **凭据保险库**：账号矩阵按域名后缀匹配携带 Cookie；AES-256-GCM 可选加密（DC_CREDENTIAL_KEY）；
+  账号健康度状态机（错误计分、自愈衰减、达阈值自动退役）。
+- **安全面**：Bearer 会话（token sha256 摘要入库、改密吊销）、首登强制改密门、登录限流与账号级
+  锁定、Host/Origin 白名单、受信代理 XFF 右起解析、SSRF 闸（私网/环回/云元数据、重定向逐跳
+  复检、渲染与生图路径覆盖）、下载直链 24h TTL + 常数时间比较、安全响应头。
+- **管理台**：五页签（参数中心 / 采集发起 / 任务看板 / 发布中心 / 凭据库），视觉体系 V4
+  「靛青·云灰」；数据库 schema v5。
+
+### ② 本次基线重置动作（2026-11-18）
+
+- **垃圾清理**：删除可再生测试残留（`data/tmp-e2e-*` 六套沙箱、`bench-output`、`app.db*.bak`
+  旧备份、`output/` 全部测试产物）、过期 CodeGraph 索引缓存、部署源码快照 tar 包、ZCode 工作流
+  运行残留、无引用草稿 `tests/_ap_tail.txt`；保留活跃库 `data/app.db` 与密钥 `data/config.json`。
+- **文档收敛**：`docs/` 由 43 个收敛为 17 个（删除被 20261117 版取代的旧日期交付文档与全部过程
+  档）；README / deployment.md / usage.md 以最终代码为准修正（补齐定时发布 7 个配置键与
+  `WP_CONFLICT_POLICY`、守护模式说明、V4 页签更名、schedule 观测端点、trustedProxy 配置口径）。
+- **版本重置**：抹除旧 `.git` 历史（3 个提交），重建单一基线提交并打标签 `v0.1.0`；版本声明五处
+  一致（VERSION、package.json、package-lock×2、app.mjs /api/health、admin.html 登录页脚）。
+- **门禁**：重置后全量回归通过——selftest ✓、smoke ✓、`test:unit` 七套件链 ✓、`test:publisher`
+  156/0、`test:wp-assistant` 82/0、`test:r2-borrow` 36/0、全部 `tests/unit-*.mjs` + a4/a5 直跑
+  零失败（含 converter-golden）、`e2e-gate` 五套件 exit=0（汇总 18 pass / 0 fail / 1 blocked，
+  blocked 为 `t19-llm-blocked` 无 LLM key 的既有项，非失败）。

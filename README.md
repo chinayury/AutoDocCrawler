@@ -1,0 +1,199 @@
+# auto-doc-crawler v0.1.0
+
+**自动化文档站点离线归档系统**：输入 URL或产品关键词，自动侦察 →选择通道（官方 API /知识库下载 / repo镜像 /站点抓取）→五阶段引擎采集 →完整性校验 →产物可浏览与下载；可选发布到 WordPress，并把正文图片转存到 MinIO / S3图床。单管理员模型，配置与任务全部在 Web管理后台完成，落盘 `data/config.json`与 SQLite。
+
+管理后台五个页签：**参数中心 / 采集发起 / 任务看板 / 发布中心 / 凭据库**（视觉体系 V4「靛青·云灰」，左侧栏导航；页头名称分别为 参数中心 / 采集控制台 / 任务看板 / 发布中心 / 凭据库）。
+
+- 版本：**v0.1.0**（`VERSION`、`package.json`、`package-lock.json`三处一致）
+- 运行时：Node.js ESM，`node:sqlite`为硬性依赖（**Node ≥22.13.0或 ≥23.4.0**，推荐24）
+- 依赖：纯 JS，无原生编译；`playwright-core`为可选依赖（仅 SPA渲染需要）
+
+## 核心能力
+
+|能力 |说明 |
+|---|---|
+|任务 /目标两级模型 |单任务、批量目标、多任务组统一入队；目标级状态、优先级、租约与重试；撞键目标标记 `skipped`，不阻塞同批其他目标；URL 变体（www / http(s) / 尾斜杠 / index.html）归一为同一去重键，同页不同拼写不再重复抓取发布 |
+|五阶段引擎 | `plan → download → convert → store → record`（`src/engine/pipeline.mjs`），四通道共用；每 host令牌桶限流、指数退避、事件批量落库；失败按原因分类计数（超时 /429 限流 /渲染回退 /解析失败各设上限），单类失败不再耗尽任务级重试额度 |
+|持久化与续跑 |任务 /目标 /事件落 SQLite（WAL）；进程崩溃后启动对账把残留标记为 `interrupted`，`resume`只补未完成目标；僵尸租约按条件 SQL 一次取齐回收 |
+|周期重新归档 |任务参数 `rearchiveIntervalMs`：目标完成后登记下次重跑时间，到期由引擎自动重抓，无需外部 cron；`0` =不周期 |
+|完整性校验 |逐目标校验记录条数、必需字段、内容截断、分页完整性、时间范围；并列 `content_fidelity` 转换保真门禁（纯文本字数损失率 + 围栏/表格守恒，损失 >15% 记 ERROR 警报） |
+|四通道采集 | `api`（官方 API）> `kb`（知识库归档下载）> `repo`（repo镜像 tarball）> `crawl`（HTML站点抓取）；注册表 `src/channels/registry.mjs`是通道清单与兜底决策的唯一来源 |
+|站点抓取合规 | robots.txt（RFC9309，`log` / `enforce` / `off`，默认 `log`；采集页显著提示当前模式与后果）、sitemap发现或显式导入（lastmod 三段合理性校验：epoch 占位 /「now 戳」/ 超未来值回落全量对比）、列表分页展开、抓取范围 `includePaths` / `excludePaths` 白黑名单；目标站 429 按 `Retry-After` 全域暂停退让，`enforce` 模式消费 `Crawl-delay` 节律；200 状态反爬挑战页内容级检测（cloudflare / awswaf / Incapsula 特征表）按软失败分流重试 |
+|转换质量 | `cheerio`抽正文 + `turndown` / GFM转 Markdown；代码围栏写入语言标注（data-language / language-*）、WordPress 块形态互逆规则（wp-block-code / iframe 缩略图降级）、表格 colspan/rowspan 钳制 + 数据表/布局表判分、主内容提空自动回退全文、H1 前残留内容后置 `---`、≥8 条链接的列表折叠 `<details>`、五因子复合剪枝（opt-in）、相邻块去重、转换指纹 `contentVersion` |
+|凭据保险库 |账号矩阵保存站点 Cookie，按域名后缀自动匹配携带；Cookie可选 AES-256-GCM加密（`DC_CREDENTIAL_KEY`）；账号健康度状态机：错误分计分（成功自愈衰减）、达阈值自动退役停用，凭据页展示健康度徽章 |
+| LLM智能链路（可选） |关键词自主模式：发现官网 →侦察 →决策 →执行 →自愈；未配置 Key时退化为规则决策树。文本模型与生图模型独立，供应商支持 SenseNova / MiniMax /自定义 OpenAI兼容端点 |
+| WordPress发布（可选） |任务产物批量发布（逐章节 /站点合一、草稿 /发布 /私密 /待审、试运行、远端漂移对账）+ 发布工作台单篇发布、文章检索与按 ID更新、标题/slug查重、媒体库上传、两步连接体检、定时发布；发布正确性四件套：正文图片上传失败判整体失败（fail-closed，指纹不落下次自动重发）、远端 sha 幂等闸（远端已是本版本跳过无谓重写）、双侧变更冲突拦截（`wpConflictPolicy: skip` 默认跳过 / `overwrite` 覆盖，防覆盖人工编辑）、章节间站内链接自动改写为已发布文章 permalink；图片 sidecar（内容 hash→mediaId）防跨发布重复上传媒体库 |
+| 定时发布策略 | `publish` 文章的发布时间排布策略：`off` 每日一篇（默认，逐字节兼容）/ `fixed` 定点时刻 / `random` 随机时段；入口在**参数中心 · WordPress 发布通道**（策略下拉 + 每天篇数 + 定点列表 /随机时段 + 起始时刻），任务批量发布与发布工作台共用同一份策略、各自独立计数，仅 `publish` 排程、手填日期优先、重启续增；未来时间交由 WordPress 原生定时（自动转 `future`，wp-cron 到期发布） |
+|守护调度（可选） | `node run.mjs admin --daemon` 常驻守护模式：每 15s 写 kv 心跳、轮询停止标志优雅退出（无 HTTP 面）；发布中心「定时发布调度」卡实时展示「调度器存活 / 最后活动时间」，一键停止调度 |
+| MinIO / S3图床 |正文图片按内容哈希去重上传；冲突策略 `rename` / `overwrite` / `skip`；外链支持公开直链或预签名；连接自检自动建桶（桶缺失时 PUT 创建，`public` 外链附带尝试公读桶策略）；endpoint 支持反代子路径前缀 |
+|安全面 | Bearer会话（DB持久化、改密吊销旧会话、token 以 sha256 摘要入库）、首登强制改密门、登录限流与账号级阈值（锁定期延迟惩罚）、Host/Origin白名单、受信代理 XFF 右起解析（客户端不可伪造）、SSRF闸（私网/环回/云元数据、重定向逐跳复检、浏览器渲染路径覆盖、生图外链下载复检）、下载直链24h TTL +常数时间比较、安全响应头 |
+
+## 架构
+
+```
+CLI / admin HTTP
+ │
+src/server/ L5表现层：路由、鉴权、HTTP封装、视图与参数白名单
+ │
+src/engine/ L4引擎：manager（调度/租约）/ queue（限流/事件）/ pipeline（五阶段）
+ │ reconcile（启动对账）/ integrity（完整性校验）
+src/crawler/ L4采集：recon / orchestrator / autonomous / httpInfra / converter
+ │ robotsTxt / robotsGate / sitemap / pagination / metadata / assets
+src/channels/ L4通道：registry / base / apiClient / kbDownload / repoMirror / siteCrawl
+src/publisher/ L4发布：markdownToWp / wpClient / wpPublishFlow / wpDiagnose
+ │ minioStore / imageGen / wpFeaturedImage / schedule / autoPublish / publish
+src/db/ L3数据：store（唯一触库层）/ migrate（schema与迁移，当前 v5）
+src/core/ L2工具：log / naming / manifest / paths / secrets
+src/config/ L1配置：config（运行时快照）/ configStore（持久化、脱敏、可选加密）
+```
+
+分层规则：上层只调下层；`core`仅依赖 Node内置；`db`是唯一 `node:sqlite`触点；`crawler` / `channels`零静态触库；暂停、续跑、租约语义只存在于 `engine/`。完整设计见 [docs/arch-spec-v0.1.0.md](docs/arch-spec-v0.1.0.md)。
+
+## 目录
+
+|路径 |职责 |
+|---|---|
+| `run.mjs` |唯一入口：`admin`（含 `--daemon` 守护模式）/ `--selftest` / `--fixture` / URL /关键词 |
+| `src/server/` | admin HTTP服务、`routes/*.routes.mjs`、鉴权、错误映射、参数白名单 |
+| `src/engine/` |任务生命周期、队列、五阶段流水线、启动对账、完整性校验 |
+| `src/crawler/` |请求与限流、robots、sitemap、分页、目录抽取、HTML→Markdown、LLM与自主链路 |
+| `src/channels/` |四通道适配与注册表 |
+| `src/publisher/` | WordPress客户端与发布编排、MinIO图床、生图、排程 |
+| `src/db/` | SQLite访问层与迁移 |
+| `src/core/` |路径、命名、台账、日志、凭据扫描等纯工具 |
+| `src/config/` |配置默认值、校验、持久化与脱敏 |
+| `public/admin.html` |管理后台单页（登录 +五个页签，视觉体系 V4「靛青·云灰」） |
+| `fixture-site/` |离线夹具站，`--fixture`零网络验证用 |
+| `tests/` |冒烟、单元、e2e、golden、bench |
+| `data/` |运行时：`config.json`、`app.db`（勿手改） |
+| `output/` |采集产物（默认） |
+
+## 快速开始
+
+```bash
+#1.安装依赖（版本已锁定在 package-lock.json）
+npm ci
+
+#2.自检依赖是否可用
+npm run selftest
+
+#3.启动管理后台
+npm run admin
+```
+
+浏览器打开 `http://127.0.0.1:8787/`，出厂密码 `admin123`。**首次登录后立即在「参数中心 · 访问与安全」改密**：使用默认密码时，非回环来源访问除 `/api/config`、`/api/logout`外的接口会被首登门拒绝（403），改密后自动解除，并吊销其他旧会话。
+
+离线验证（零网络、零 Key）：
+
+```bash
+npm run fixture
+#产物落在 output/01_Fixture示例站/：目录 Markdown、章节 Markdown、本地化图片、_manifest.json
+```
+
+不启动后台也可直接用 CLI：
+
+```bash
+node run.mjs <url> # URL模式：侦察 →决策 →执行
+node run.mjs <关键词> #关键词模式：自主发现 →爬取 →自愈
+node run.mjs --selftest #依赖与配置自检
+node run.mjs --fixture #离线全链路
+node run.mjs admin --port 9000 --tasks
+node run.mjs admin --daemon #守护模式：常驻调度引擎（kv 心跳 + 停止标志优雅退出，无 HTTP 面）
+#通用选项：--output <dir> --no-images --no-llm --idx <n> --site-name <name> --port <n>
+```
+
+`--idx`必须 ≥1的整数、`--port`必须1–65535、`--site-name`不可为空串；非法值直接报错退出，不静默回落。`--output` 指定目录、`--no-llm` 关闭 LLM 链路均为显式意图：显式 env（含 CLI 写入的 `OUTPUT_DIR`/清空的 `LLM_*`）优先于 `data/config.json` 中的同名配置，不被配置文件静默压过。
+
+## Docker
+
+```bash
+docker compose up -d --build
+#访问 http://127.0.0.1:8787/
+```
+
+- 镜像基于 `node:24-slim`，内置系统 Chromium，`CHROMIUM_PATH=/usr/bin/chromium`
+- `./data`与 `./output`绑定挂载，重建容器不丢配置、任务库与产物
+- 生产部署务必在 compose的 `environment`（或宿主机 `.env`）中设置 `CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`；否则敏感字段明文落盘
+- 经域名或反向代理访问后台时设置 `ADMIN_ALLOWED_HOSTS`，并配置受信代理白名单 `trustedProxy`（`data/config.json` 配置键；当前管理台页面未提供该输入项，见 docs/deployment.md §六）
+
+完整步骤、全部配置项与故障排查见 [docs/deployment.md](docs/deployment.md) 与 [docs/环境部署教程-[V0.1.0]-[20261117].md](docs/环境部署教程-[V0.1.0]-[20261117].md)。
+
+## 配置
+
+运行时配置以 `data/config.json`为主源，由管理后台写入；`.env`仅作回退。常用键：
+
+|键 |默认 |说明 |
+|---|---|---|
+| `adminPort` | `8787` |后台端口（1024–65535） |
+| `outputDir` | `./output` |产物根目录，限制在工作区内 |
+| `concurrency` | `4` |章节级并发（1–64） |
+| `requestTimeout` | `20000` |单请求超时毫秒（≥1000） |
+| `retryMax` | `2` |单元级重试次数（0–10） |
+| `rateLimitPerMin` | `120` |每 host每分钟请求数（0 =不限流） |
+| `rateBurst` | `5` |令牌桶容量 |
+| `browserPoolSize` | `1` | SPA渲染并发（1–8） |
+| `robotsMode` | `log` | `log` / `enforce` / `off` |
+| `paginationBudget` | `100` |分页展开预算，`0` =关闭 |
+| `autoTuneEnabled` | `true` |任务完成后按异常自动调参（无 Key静默降级） |
+| `wpSiteUrl` / `wpUsername` / `wpAppPassword` |空 | WordPress连接三元组 |
+| `wpDefaultStatus` | `draft` | `draft` / `publish` / `private` / `pending` |
+| `wpConflictPolicy` | `skip` |发布冲突策略：`skip` 遇远端漂移跳过写入并出 warn 事件（防覆盖人工编辑）/ `overwrite` 覆盖远端继续更新；入口在参数中心 · WordPress 发布通道 |
+| `wpScheduleStart` |空 |递增排程起始日 `YYYY-MM-DD`，空 =立即发布；早于今天时已过槽位按原时间补发 |
+| `wpScheduleMode` | `off` |定时发布策略：`off` 每日一篇（现状）/ `fixed` 定点时刻 / `random` 随机时段；参数中心 · WordPress 发布通道配置，任务发布与发布工作台共用 |
+| `wpScheduleStartTime` |空 |起始时刻 `HH:MM`，仅 `off`（每日一篇）生效：首篇=起始日期+该时刻，留空 =00:00；须与 `wpScheduleStart` 配套 |
+| `wpSchedulePerDay` / `wpScheduleFixedTimes` / `wpScheduleRandomFrom` / `wpScheduleRandomTo` | `1` /空 /空 /空 |每天篇数（1–100）、定点时刻列表（如 `09:00,15:00`，`fixed` 必填、不允重复）、随机时段起止（`random` 必填、起<止、闭区间） |
+| `wpAutoPublish` | `false` |采集完成自动发布（任务级 `autoPublish`可覆盖） |
+| `minioEndpoint` / `minioBucket` / `minioAccessKey` / `minioSecretKey` | — |图床连接；部署时改为自己的端点与桶 |
+| `minioPrefix` | `wp-media` |对象键前缀 |
+| `llmBaseUrl` / `llmApiKey` / `llmModel` |空 /空 / `gpt-4o-mini` | OpenAI兼容端点与文本模型 |
+
+部署级环境变量：`HOST`、`ADMIN_ALLOWED_HOSTS`、`CHROMIUM_PATH`、`CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`、`FETCH_ALLOW_LOOPBACK`、`FETCH_ALLOW_PRIVATE`、`WP_CONFLICT_POLICY`（备档键语义，运行时消费面为 `data/config.json`）等，逐项说明见 [.env.example](.env.example)与 [docs/deployment.md](docs/deployment.md)。
+
+## 测试
+
+|命令 |覆盖 |
+|---|---|
+| `npm run selftest` |依赖加载（cheerio / turndown / tar / openai / playwright-core）与 LLM配置 |
+| `npm test` |冒烟：登录、单任务、批量、暂停续跑、崩溃恢复（沙箱内跑） |
+| `npm run test:unit` |门禁链七套件：HTTP基础设施 / 命名规范 / 排程 / 排程策略 / 配置布局契约 / 飞书 headless / 第三轮借鉴回归 |
+| `npm run test:publisher` | Markdown→Gutenberg、WP客户端、图床签名、发布编排（含发布正确性四件套与链接改写） |
+| `npm run test:wp-assistant` |发布工作台：分页、查重归一、multipart、定时、诊断、预签名、冲突策略、本地图转存 |
+| `npm run test:r2-borrow` | robots尾斜杠补判 + Markdown skip锚清理 |
+| `npm run bench` |性能基线（非门禁） |
+
+`tests/`下另有按域单元套件（转换器 / 资产链 / 站点抓取 / 队列 / 引擎 / 存储 / 迁移 / 完整性保真 / 健康度 / 对账等）、`a4-secrets-cleanup.mjs`、`a5-rearchive.mjs`、`e2e-gate.mjs`、`tests/e2e/`，可按脚本头部注释单独运行。
+
+> **本机 Windows 保留端口段说明**：本机存在 `netsh` 保留（排除）端口段，原 `tests/smoke.mjs` 的 admin/fixture 端口（18787 / 18765）、`tests/unit-httpinfra.mjs` 的端口（18923）与 `tests/bench.mjs` 的 core/task 端口（18765 / 18766）落在排除段内，`bind 127.0.0.1` 报 `EACCES`。上述端口已于 2026-11-10 迁至 38000+ 空闲段（smoke admin 38002 / fixture 38003、unit-httpinfra 38001、bench core 38004 / task 38005），端口语义与测试行为不变。冒烟全量验收与真实 WordPress 联调仍需在无端口预留的环境下完整执行。
+
+## 安全
+
+v0.1.0发布前完成全量回归、依赖扫描与15项 HTTP渗透探测，**未发现 CRITICAL / HIGH漏洞**；已核实 SQL注入、鉴权绕过、路径穿越、SSRF、信息泄露、逻辑绕过六类攻击面均有防线。2026-11-17 增量复查与加固（会话 token 摘要入库、受信代理 XFF 右起解析、登录锁定延迟惩罚、发布助手凭据回显脱敏等）与残余风险、部署建议，均见 [docs/安全审查报告-[V0.1.0]-[20261117].md](docs/安全审查报告-[V0.1.0]-[20261117].md)。
+
+交付前建议动作：
+
+1. 修改出厂管理员密码，并保持 `HOST=127.0.0.1`或置于 TLS反向代理之后；
+2. 生产环境设置 `CONFIG_CRYPTO_KEY`与 `DC_CREDENTIAL_KEY`；
+3. 把 `data/app.db`按凭据级资产保护（会话 token 已改 sha256 摘要入库、Cookie 可选加密，但库内仍有凭据密文与配置，见安全报告）；
+4. 不要把 `.env`、`data/`、`output/`提交到版本库或打入公开交付包。
+
+## 文档
+
+|文档 |内容 |
+|---|---|
+| [docs/项目介绍-[V0.1.0]-[20261117].md](docs/项目介绍-[V0.1.0]-[20261117].md) |项目定位、能力总览、结构、质量基线 |
+| [docs/环境部署教程-[V0.1.0]-[20261117].md](docs/环境部署教程-[V0.1.0]-[20261117].md) |环境要求、安装、启动（含守护模式）、Docker、发布渠道配置、验证与排障 |
+| [docs/功能使用说明-[V0.1.0]-[20261117].md](docs/功能使用说明-[V0.1.0]-[20261117].md) |五页签操作、发布中心、采集参数、CLI、常见问题（最终整合版） |
+| [docs/deployment.md](docs/deployment.md) |环境要求、安装、配置项、启动、Docker、反代、升级与回滚、故障排查 |
+| [docs/usage.md](docs/usage.md) | CLI、管理后台五页签、四通道、任务操作、发布、归档、API与任务参数 |
+| [docs/版本迭代说明-[V0.1.0]-[20261117].md](docs/版本迭代说明-[V0.1.0]-[20261117].md) |版本口径、迭代轮次与定版内容汇总 |
+| [docs/BUG修复清单-[V0.1.0]-[20261117].md](docs/BUG修复清单-[V0.1.0]-[20261117].md) |BUG修复明细（R 系列，含验证结论） |
+| [docs/功能优化与新增日志-[V0.1.0]-[20261117].md](docs/功能优化与新增日志-[V0.1.0]-[20261117].md) |功能优化与新增明细（T/P 系列） |
+| [docs/安全审查报告-[V0.1.0]-[20261117].md](docs/安全审查报告-[V0.1.0]-[20261117].md) |安全审计、渗透测试结论与残余风险、部署建议 |
+| [docs/同类项目调研与可借鉴要点清单-[V0.1.0]-[20261117].md](docs/同类项目调研与可借鉴要点清单-[V0.1.0]-[20261117].md) |四轮同类项目调研全量留痕：49 条借鉴点（24 条已实施） |
+| [docs/arch-spec-v0.1.0.md](docs/arch-spec-v0.1.0.md) |架构规格：五层七目录、接口契约（F-xx 编号定义见 iteration-plan） |
+| [docs/scheduled-publish-design.md](docs/scheduled-publish-design.md) |定时发布策略设计（已落地，含策略语义与游标设计） |
+| [docs/需求规格-发布助手本地图片转存-V1.0-20261111.md](docs/需求规格-发布助手本地图片转存-V1.0-20261111.md) / [docs/技术设计-发布助手本地图片转存-V1.0-20261111.md](docs/技术设计-发布助手本地图片转存-V1.0-20261111.md) |本地图转存需求与技术设计（已落地） |
+| [docs/开发日志.md](docs/开发日志.md) |开发过程问题闭环记录（现象→根因→解决方案） |
+| [CHANGELOG.md](CHANGELOG.md) |变更台账（v0.1.0 基线起记录，只追加） |
+
+历史过程文档（旧日期版交付文档、迭代日志、旧测试报告等）已在 2026-11-18 v0.1.0 基线重置时清理，完整备份见仓库外「AutoDocCrawler-重置前备份-20261118_054739.zip」；`docs/` 仅另保留两份历史基线（`iteration-plan-v0.1.0.md`＝F-xx 编号定义源、`security-review-v0.1.0.md`＝S 系安全评审基线），文中引用的已清理过程档可在该备份包中查阅。

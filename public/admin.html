@@ -1,0 +1,3048 @@
+<!doctype html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<!-- 内联 favicon：避免浏览器默认请求 /favicon.ico 404；靛青圆角页面图形 -->
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%234353C9'/%3E%3Cpath d='M8 5.5h5.5L17.5 9.5v8a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 17.5v-10A1.5 1.5 0 0 1 8 5.5z' fill='none' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M13.5 5.5v4h4' fill='none' stroke='white' stroke-width='1.5'/%3E%3Cpath d='M9.3 12.6h5.4M9.3 15.2h3.4' stroke='white' stroke-width='1.4' stroke-linecap='round'/%3E%3C/svg%3E">
+<title>AutoDocCrawler 控制台</title>
+<style>
+  /* ============================================================
+     视觉体系 V4「靛青 · 云灰」—— 左侧栏导航 × 冷云灰底 × 靛青主色 ×
+     矩形圆角控件 × 描边徽章 × 顶部信息条。
+     与 V3「青屿·苇白」（顶栏胶囊 + 暖苇白 + 青屿蓝）完全换系：
+     布局重排（侧栏导航/主工作区）、配色、字体栈、字号阶梯、圆角、
+     阴影、徽章形态全部重新定义。
+     约束：DOM/JS 契约零改动——全部既有类名 / ID / 状态类语义保留；
+     单一浅色主题；不使用任何背景图片。
+     ============================================================ */
+  :root{
+    --primary:#4353C9; --primary-hover:#3441A8; --primary-soft:#EDEFFC; --primary-ring:rgba(67,83,201,.16);
+    --violet:#3D4CB8;                  /* 日志 step 色别名（靛青） */
+    --bg:#F1F3F8; --card:#FFFFFF; --card-soft:#F5F7FB;
+    --text:#1E2536; --muted:#5C6478; --faint:#8A93A8;
+    --border:#E2E6EF; --border-strong:#C7CEDD;
+    --ok:#177E4D; --accent2:#177E4D;   /* --accent2：JS 内联样式引用的兼容别名（成功色） */
+    --warn:#A9640A; --danger:#C4392F;
+    --code:#F4F6FA;                    /* --code：JS 动态草稿块内联样式引用的兼容别名（浅底） */
+    --info:#0B6FA8;
+    --grad:linear-gradient(160deg,#5A68D8 0%,#3441A8 100%);
+    --r-sm:6px; --r-md:8px; --r-lg:12px;
+    --shadow-1:0 1px 2px rgba(30,37,54,.05);
+    --shadow-2:0 2px 8px rgba(30,37,54,.07),0 16px 40px rgba(30,37,54,.09);
+    --shadow-3:0 20px 48px rgba(30,37,54,.16);
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Segoe UI Variable Text","Segoe UI","PingFang SC","Microsoft YaHei UI","HarmonyOS Sans SC",system-ui,-apple-system,sans-serif;background:var(--bg);color:var(--text);font-size:13px;line-height:1.7;-webkit-font-smoothing:antialiased}
+  h1,h2,h3{margin:0;letter-spacing:-.01em}
+  svg.ic{vertical-align:-.18em;flex:none;stroke-width:1.7}
+  button:focus-visible,.tab:focus-visible,.task-head:focus-visible,.dir-link:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+  .tab:focus-visible{outline-offset:-2px}
+  ::placeholder{color:#9AA3B8}
+  a{color:var(--primary)}
+
+  /* ============ 外壳：左侧栏导航 + 右侧主工作区（4/8px 基线栅格） ============ */
+  .shell{display:flex;min-height:100vh}
+  .sidebar{position:sticky;top:0;align-self:flex-start;height:100vh;width:232px;flex:none;display:flex;flex-direction:column;background:var(--card);border-right:1px solid var(--border)}
+  .side-brand{display:flex;align-items:center;gap:12px;padding:20px 18px 18px;border-bottom:1px solid var(--border)}
+  .brand-mark{width:40px;height:40px;flex:none;border-radius:10px;background:var(--grad);color:#fff;display:grid;place-items:center;box-shadow:0 4px 10px rgba(52,65,168,.30)}
+  .brand-name{font-size:15px;font-weight:700;letter-spacing:-.01em;line-height:1.25;color:var(--text)}
+  .brand-sub{font-size:10px;font-weight:600;color:var(--faint);letter-spacing:.16em;margin-top:2px}
+  .side-nav{flex:1;min-height:0;overflow-y:auto;padding:14px 12px;scrollbar-width:none}
+  .side-nav::-webkit-scrollbar{display:none}
+  .side-label{font-size:10px;font-weight:700;letter-spacing:.16em;color:var(--faint);text-transform:uppercase;padding:2px 10px 8px}
+  .tabs{display:flex;flex-direction:column;gap:4px}
+  .tab{display:flex;align-items:center;gap:10px;padding:9px 12px;border-radius:var(--r-md);background:transparent;cursor:pointer;color:var(--muted);white-space:nowrap;user-select:none;font-size:13px;font-weight:600;font-family:inherit;position:relative;transition:background .15s,color .15s}
+  .tab:hover{color:var(--text);background:var(--card-soft)}
+  .tab.active{background:var(--primary-soft);color:var(--primary)}
+  .tab.active::before{content:"";position:absolute;left:-12px;top:9px;bottom:9px;width:3px;border-radius:0 3px 3px 0;background:var(--primary)}
+  .tab .ic{color:currentColor}
+  .side-foot{border-top:1px solid var(--border);padding:12px 14px;display:flex;align-items:center;gap:10px}
+  .tb-user{display:flex;align-items:center;gap:9px;min-width:0;flex:1}
+  .tb-avatar{width:32px;height:32px;flex:none;border-radius:var(--r-md);background:var(--primary-soft);color:var(--primary);display:grid;place-items:center}
+  .tb-user-name{font-size:12.5px;font-weight:700;color:var(--text);line-height:1.3;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .tb-role{font-size:9.5px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--faint)}
+  #whoami{font-size:12.5px;font-weight:700;color:var(--text);background:transparent;border:0;padding:0;border-radius:0}
+  #whoami:empty{display:none}
+  .side-foot button{flex:none}
+
+  .content{flex:1;min-width:0}
+  .wrap{width:100%;max-width:1180px;margin:0 auto;padding:26px 28px 80px}
+  .page-head{margin-bottom:22px;padding-bottom:14px;border-bottom:1px solid var(--border)}
+  .page-head-row{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+  .head-actions{display:flex;gap:8px;flex:none}
+  .eyebrow{display:inline-flex;align-items:center;gap:8px;margin-bottom:8px;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--primary)}
+  .eyebrow::before{content:"";width:18px;height:2px;border-radius:1px;background:var(--primary)}
+  .page-head h1{font-size:23px;font-weight:700;letter-spacing:-.015em;color:var(--text)}
+  .page-head p{margin:7px 0 0;font-size:13px;color:var(--muted);max-width:74ch}
+
+  /* ============ 卡片：白面 + 12px 圆角 + 极轻影 ============ */
+  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--r-lg);padding:20px 22px;margin-bottom:14px;box-shadow:var(--shadow-1)}
+  .card-h{display:flex;align-items:flex-start;gap:12px;margin-bottom:16px;padding-bottom:12px;border-bottom:1px solid var(--border)}
+  .card-h-row{align-items:center;flex-wrap:wrap;row-gap:10px}
+  .card-ic{width:34px;height:34px;flex:none;border-radius:var(--r-md);border:1px solid var(--border);background:var(--card-soft);color:var(--primary);display:grid;place-items:center}
+  .card-ic.red{color:var(--danger)}
+  .card-ic.slate{color:var(--muted)}
+  .card-h-txt{min-width:0;flex:1}
+  .card-h h2{font-size:15px;font-weight:700;letter-spacing:-.01em;color:var(--text);line-height:1.4}
+  .card-h p{margin:4px 0 0;font-size:12px;color:var(--faint)}
+  h2.sub-h{font-size:13px;font-weight:700;letter-spacing:.02em;margin:20px 0 4px;padding-top:14px;border-top:1px dashed var(--border-strong);color:var(--text)}
+
+  /* ============ 表单控件（8px 网格间距 + 6px 圆角输入） ============ */
+  label{display:block;font-size:12px;font-weight:600;color:var(--text);margin:13px 0 6px;letter-spacing:.01em}
+  input,select,textarea{width:100%;padding:8px 11px;min-height:37px;background:#FFFFFF;border:1px solid var(--border-strong);border-radius:var(--r-sm);color:var(--text);font-size:13px;font-family:inherit;transition:border-color .15s,box-shadow .15s}
+  input[type=file]{padding:7px 10px;background:var(--card-soft)}
+  textarea{min-height:0;line-height:1.7;resize:vertical}
+  input:focus,select:focus,textarea:focus{outline:none;border-color:var(--primary);box-shadow:0 0 0 3px var(--primary-ring)}
+  input[type=checkbox]{width:auto;min-height:0;accent-color:var(--primary)}
+  .card-danger input[type=checkbox]{accent-color:var(--danger)}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .hint{font-size:12px;color:var(--faint);margin-top:6px;line-height:1.7}
+  .switch{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:400;color:var(--text);cursor:pointer;margin-top:12px;margin-bottom:0}
+  .form-actions{display:flex;gap:10px;align-items:center;margin-top:18px;flex-wrap:wrap}
+
+  /* ============ 按钮：矩形体系（替代 V3 胶囊） ============ */
+  button{display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:8px 16px;min-height:36px;border:1px solid transparent;border-radius:var(--r-sm);font-size:12.5px;font-weight:600;letter-spacing:.01em;cursor:pointer;font-family:inherit;transition:background .15s,color .15s,border-color .15s,transform .05s,box-shadow .15s}
+  button:active{transform:translateY(1px)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .btn-primary{background:var(--primary);color:#fff}
+  .btn-primary:hover{background:var(--primary-hover)}
+  .btn-success{background:var(--ok);color:#fff}
+  .btn-success:hover{background:#11633C}
+  .btn-danger{background:var(--danger);color:#fff}
+  .btn-danger:hover{background:#A02C24}
+  .btn-warn{background:var(--warn);color:#fff}
+  .btn-warn:hover{background:#8A5308}
+  .btn-ghost{background:#FFFFFF;color:var(--muted);border-color:var(--border-strong)}
+  .btn-ghost:hover{color:var(--primary);border-color:var(--primary);background:var(--primary-soft)}
+  .btn-sm{padding:4px 12px;min-height:28px;font-size:12px;gap:5px}
+  .btn-block{width:100%;min-height:40px;margin-top:18px}
+
+  /* ============ 状态徽章：描边角片（替代 V3 色点胶囊；b-* 类名保留） ============ */
+  .badge{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:5px;border:1px solid;font-size:11px;font-weight:600;line-height:1.6;white-space:nowrap;vertical-align:1px}
+  .b-run{background:#EDF5FB;border-color:#BFDCEE;color:#0B6E93}
+  .b-done{background:#E9F6EF;border-color:#B4DFC8;color:#11633C}
+  .b-err{background:#FBEDEB;border-color:#EFC0BA;color:#A02C24}
+  .b-warn{background:#FBF3E6;border-color:#EBD3AC;color:#8A5308}
+  .b-gray{background:#EEF1F6;border-color:#D3DAE6;color:#5C6478}
+  .b-pending{background:#EEF0FB;border-color:#C8CDF0;color:#3D4CB8}
+
+  /* ============ toast（右下角，左侧色条 + 上浮入场） ============ */
+  .toast{position:fixed;bottom:22px;right:22px;display:flex;align-items:center;gap:9px;max-width:400px;padding:12px 16px;border-radius:var(--r-md);background:#fff;border:1px solid var(--border);border-left:3px solid var(--ok);color:var(--text);font-size:13px;font-weight:500;box-shadow:var(--shadow-3);z-index:99;animation:rise .22s ease}
+  @keyframes rise{from{opacity:0;transform:translateY(-6px)}to{opacity:1}}
+  .toast.ok{border-left-color:var(--ok)} .toast.err{border-left-color:var(--danger)} .toast.warn{border-left-color:var(--warn)}
+
+  /* ============ 登录页：云灰底 + 居中白卡 ============ */
+  #login{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:24px;background:var(--bg)}
+  .login-card{width:420px;max-width:100%;background:#fff;border:1px solid var(--border);border-radius:var(--r-lg);padding:36px 34px 26px;box-shadow:var(--shadow-2)}
+  .login-brand{display:flex;align-items:center;gap:13px;margin-bottom:26px}
+  .login-brand .brand-mark{width:46px;height:46px;border-radius:12px}
+  .login-brand .brand-name{font-size:18px}
+  .login-eyebrow{display:inline-flex;align-items:center;gap:8px;font-size:11px;font-weight:700;letter-spacing:.14em;color:var(--primary);margin-bottom:8px}
+  .login-eyebrow::before{content:"";width:18px;height:2px;border-radius:1px;background:var(--primary)}
+  .login-card h1{font-size:22px;font-weight:700;letter-spacing:-.02em}
+  .login-card .hint{margin-top:8px}
+  .login-foot{margin-top:22px;font-size:12px;color:var(--faint)}
+
+  /* ============ 面板显隐（switchTab 机制保留） ============ */
+  .panel{display:none}
+  .panel.active{display:block;animation:fade .18s ease}
+  @keyframes fade{from{opacity:0}to{opacity:1}}
+
+  /* ============ 执行日志：云灰控制台（保持浅色） ============ */
+  .log{background:#F3F6FB;border:1px solid var(--border);border-radius:var(--r-md);padding:13px 15px;font-family:"Cascadia Mono","Consolas","SF Mono",ui-monospace,monospace;font-size:12px;line-height:1.8;max-height:420px;overflow-y:auto;white-space:pre-wrap;word-break:break-all;color:#39445C}
+  .log .info{color:var(--info)} .log .ok{color:var(--ok)} .log .warn{color:var(--warn)} .log .err{color:var(--danger)} .log .step{color:var(--violet)} .log .head{color:var(--text);font-weight:700} .log .progress{color:var(--info)} .log .dim{color:var(--faint)} .log .raw{color:#39445C}
+
+  /* ============ 文件树 ============ */
+  .file-tree{font-family:"Cascadia Mono","Consolas",monospace;font-size:12.5px;line-height:1.95}
+  .file-tree .dir{color:var(--primary);font-weight:700}
+  .file-tree .file{color:var(--text)}
+  .file-tree .dir-link{cursor:pointer;border-radius:var(--r-sm);padding:0 5px;margin-left:-5px}
+  .file-tree .dir-link:hover{background:var(--primary-soft);text-decoration:underline}
+
+  /* ============ 通用工具类（JS 动态渲染依赖，类名保留） ============ */
+  .muted{color:var(--muted)}
+  .flex{display:flex;gap:8px;align-items:center}
+  .grow{flex:1;min-width:0}
+  #outDir{font-size:12px;color:var(--muted);background:var(--card-soft);border:1px solid var(--border);padding:4px 12px;border-radius:var(--r-sm);max-width:280px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  #accFeishuStatus{font-size:12px;font-weight:700;color:var(--muted);background:var(--card-soft);border:1px solid var(--border);padding:4px 12px;border-radius:var(--r-sm)}
+  #clrHint{font-size:12px;color:var(--muted)}
+  #tkSubmitHint,#tkPageInfo{font-size:12.5px;color:var(--muted)}
+
+  /* ============ 任务流水：卡片行 + 抽屉详情 ============ */
+  .task-head{display:flex;align-items:center;gap:12px;padding:13px 16px;cursor:pointer;user-select:none;border-radius:var(--r-md)}
+  .task-head:hover{background:var(--card-soft)}
+  .task-arrow{display:flex;color:var(--faint);transition:transform .2s}
+  .task-target{font-weight:700;font-size:14px;word-break:break-all;color:var(--text)}
+  .task-meta{font-size:12px;color:var(--muted);margin-top:3px}
+  .task-stats{font-size:12px;color:var(--muted);display:flex;gap:12px;flex-wrap:wrap}
+  .task-body{display:none;padding:4px 16px 16px;border-top:1px dashed var(--border-strong);background:var(--card-soft);animation:drawerIn .2s ease;border-bottom-left-radius:var(--r-md);border-bottom-right-radius:var(--r-md)}
+  @keyframes drawerIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+  .task-body h3{font-size:11px;font-weight:700;letter-spacing:.08em;color:var(--muted);margin:16px 0 9px;text-transform:uppercase}
+  .ntask{background:var(--card);border:1px solid var(--border);border-left:3px solid var(--border-strong);border-radius:var(--r-md);margin-bottom:11px;overflow:hidden;transition:border-color .15s,box-shadow .15s}
+  .ntask:hover{border-color:var(--border-strong)}
+  .ntask.open{border-color:#B9C2F0;border-left-color:var(--primary);box-shadow:var(--shadow-1)}
+  .ntask.open .task-arrow{transform:rotate(90deg);color:var(--primary)}
+  .ntask.open .task-body{display:block}
+  .ntask-warn{border-left-color:var(--warn)}
+  .tgt-row{padding:10px 2px;border-bottom:1px dashed var(--border-strong);display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:12.5px}
+  .tgt-row:hover{background:var(--card-soft)}
+  .u-row{padding:12px 2px;border-bottom:1px dashed var(--border-strong);display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px}
+  .u-row:hover{background:var(--card-soft)}
+  .u-row .switch{margin-top:0}
+  .acc-name{font-weight:700}
+  .tdraft{border-radius:var(--r-md)}
+  .pager{display:flex;gap:10px;align-items:center;justify-content:center;margin-top:16px}
+
+  /* ============ 配置中枢 / 发布中心：单列栅格 + 可折叠卡片 ============ */
+  .cfg-grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
+  .cfg-grid > *,.wpa-grid > *{min-width:0}
+  .cfg-grid .card{margin-bottom:0}
+  #cfgGrid .row{grid-template-columns:1fr 1fr}
+  .wpa-tax-box{display:flex;align-items:flex-start;gap:8px}
+  .wpa-tax-box select{flex:1;min-width:0;border:1px solid var(--border-strong);border-radius:var(--r-sm);padding:6px;font-family:inherit;font-size:13px;background:#fff;color:var(--text)}
+  .wpa-tax-box select:disabled{background:var(--card-soft);color:var(--faint)}
+  .card-danger{background:#FDF5F4;border-color:#F2DBD7}
+
+  .cfg-card{padding:0;overflow:hidden}
+  .cfg-card.open{border-color:#B9C2F0;box-shadow:0 4px 14px rgba(67,83,201,.10)}
+  .cfg-head{display:flex;align-items:center;justify-content:flex-start;gap:13px;width:100%;min-height:72px;padding:16px 20px;border:0;border-radius:0;background:transparent;color:var(--text);font-family:inherit;font-size:13px;font-weight:400;letter-spacing:0;text-align:left;cursor:pointer;transition:background .15s}
+  .cfg-head:hover{background:var(--card-soft)}
+  .cfg-head:focus-visible{outline-offset:-3px}
+  .cfg-head .card-h-txt{flex:1;min-width:0}
+  .cfg-title{display:block;font-size:15px;font-weight:700;line-height:1.4;color:var(--text);letter-spacing:-.01em}
+  .cfg-desc{display:block;margin-top:3px;font-size:12px;font-weight:400;color:var(--faint);line-height:1.5;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .cfg-arrow{display:grid;place-items:center;flex:none;width:28px;height:28px;margin-left:auto;border-radius:var(--r-sm);color:var(--faint);transition:transform .2s ease,color .2s ease,background .2s ease}
+  .cfg-head:hover .cfg-arrow{background:var(--primary-soft)}
+  .cfg-card.open .cfg-arrow{transform:rotate(90deg);color:var(--primary);background:var(--primary-soft)}
+  .cfg-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows .26s ease}
+  .cfg-card.open .cfg-body{grid-template-rows:1fr}
+  .cfg-body-inner{min-height:0;overflow:hidden}
+  .cfg-content{padding:2px 20px 20px}
+  .cfg-content > :last-child{margin-bottom:0}
+  .cfg-card.open .cfg-content{border-top:1px dashed var(--border-strong)}
+
+  /* ============ 发布中心 ============ */
+  .wpa-grid{display:grid;grid-template-columns:1fr;gap:14px;align-items:start}
+  .wpa-grid .card{margin-bottom:0}
+  .table-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--r-md);margin-top:12px}
+  .tbl{width:100%;min-width:620px;border-collapse:collapse;font-size:12.5px}
+  .tbl th,.tbl td{padding:9px 12px;border-bottom:1px solid var(--border);text-align:left;vertical-align:middle;white-space:nowrap}
+  .tbl th{background:var(--card-soft);border-bottom:1px solid var(--border-strong);font-size:11px;font-weight:700;letter-spacing:.06em;color:var(--muted)}
+  .tbl tbody tr:last-child td{border-bottom:0}
+  .tbl tr:hover td{background:var(--card-soft)}
+  .tbl .td-title{white-space:normal;min-width:180px;word-break:break-word}
+  .tbl .td-num{color:var(--muted);font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px}
+  .wpa-toolbar{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr) auto;gap:11px;align-items:end}
+  .wpa-toolbar .field{min-width:0}
+  .wpa-toolbar label{margin-top:0}
+  .wpa-editbar{display:none;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px;padding:9px 13px;background:var(--primary-soft);border:1px solid #B9C2F0;border-radius:var(--r-md);font-size:12.5px}
+  .wpa-editbar.on{display:flex}
+  .wpa-result{margin-top:14px;padding:11px 13px;background:var(--card-soft);border:1px solid var(--border);border-radius:var(--r-md);font-size:12.5px;line-height:1.75;word-break:break-word}
+  .wpa-result:empty{display:none}
+  .media-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;padding:9px 0;border-bottom:1px dashed var(--border-strong);font-size:12.5px}
+  .media-row:last-child{border-bottom:0}
+  .media-name{font-weight:700;max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .media-url{flex:1;min-width:150px;word-break:break-all;font-family:"Cascadia Mono","Consolas",monospace;font-size:11.5px;color:var(--info)}
+  .probe-line{display:flex;align-items:flex-start;gap:8px;padding:6px 0}
+  .probe-line .ic{margin-top:3px}
+
+  /* ============ T25 新增：提示条 / robots 模式 / 调度心跳 ============ */
+  .notice{display:flex;gap:10px;align-items:flex-start;padding:11px 14px;border-radius:var(--r-md);border:1px solid var(--border-strong);border-left:3px solid var(--primary);background:var(--card-soft);font-size:12.5px;line-height:1.7;margin:4px 0 14px}
+  .notice .ic{margin-top:3px;flex:none}
+  .notice[data-mode="enforce"]{border-left-color:var(--warn)}
+  .notice[data-mode="off"]{border-left-color:var(--danger)}
+  .sched-line{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 14px;border:1px solid var(--border);border-radius:var(--r-md);background:var(--card-soft);margin:4px 0 6px;font-size:13px}
+  .sched-line b{font-weight:700}
+  .sched-dot{width:10px;height:10px;flex:none;border-radius:999px;background:var(--faint)}
+  .sched-dot.is-alive{background:var(--ok);box-shadow:0 0 0 3px rgba(23,126,77,.15)}
+  .sched-dot.is-stale{background:var(--danger);box-shadow:0 0 0 3px rgba(196,57,47,.15)}
+  .sched-dot.is-idle{background:var(--faint)}
+  .sched-last{flex-basis:100%;font-size:12px;color:var(--muted)}
+
+  /* ============ 响应式：窄屏侧栏折为顶栏 + 单列表单 ============ */
+  @media (max-width:1080px){.cfg-grid{grid-template-columns:1fr}}
+  @media (max-width:980px){
+    .shell{flex-direction:column}
+    .sidebar{position:sticky;top:0;z-index:40;width:100%;height:auto;border-right:0;border-bottom:1px solid var(--border)}
+    .side-brand{padding:14px 16px;border-bottom:0}
+    .side-nav{padding:10px 12px}
+    .tabs{flex-direction:row;overflow-x:auto;scrollbar-width:none}
+    .tabs::-webkit-scrollbar{display:none}
+    .tab{padding:8px 12px;flex:none}
+    .tab.active::before{left:10px;right:10px;top:auto;bottom:-10px;width:auto;height:3px;border-radius:3px 3px 0 0}
+    .side-label{display:none}
+    .side-foot{border-top:0;padding:0 12px 10px}
+    .brand-sub{display:none}
+    .tb-role{display:none}
+    #cfgGrid .row{grid-template-columns:1fr}
+    .wrap{padding:20px 16px 70px}
+  }
+  @media (max-width:680px){
+    .row{grid-template-columns:1fr}
+    #cfgGrid .row{grid-template-columns:1fr}
+    .cfg-head{padding:14px 16px;min-height:64px}
+    .cfg-content{padding:2px 16px 16px}
+    .wpa-toolbar{grid-template-columns:1fr}
+    .media-name{max-width:100%}
+  }
+
+  @media print{
+    .sidebar{display:none}
+    .cfg-body{transition:none}
+    .cfg-arrow{display:none}
+    .cfg-card{break-inside:avoid}
+  }
+  @media (prefers-reduced-motion:reduce){
+    .cfg-body,.cfg-arrow,.task-arrow{transition:none}
+  }
+  </style>
+
+</head>
+<body>
+
+<!-- 登录 -->
+<div id="login">
+  <div class="login-card">
+    <div class="login-brand">
+      <div class="brand-mark"><svg class="ic" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z"/><path d="M14.5 3.5V8H19"/><path d="M9.5 12.5h5"/><path d="M9.5 15.5h3"/></svg></div>
+      <div>
+        <div class="brand-name">AutoDocCrawler</div>
+        <div class="brand-sub">采集 · 转换 · 发布</div>
+      </div>
+    </div>
+    <div class="login-eyebrow">管理员入口</div>
+    <h1>欢迎回来</h1>
+    <p class="hint">输入管理员访问密码进入控制台。初始密码来自服务端出厂配置，登录后可在「参数中心 · 安全与访问」中修改。</p>
+    <label>访问密码</label>
+    <input id="loginPwd" type="password" placeholder="请输入密码" autocomplete="current-password">
+    <button class="btn-primary btn-block" onclick="doLogin()"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.2v2.4"/></svg>进入控制台</button>
+  </div>
+  <p class="login-foot">AutoDocCrawler v0.1.0 · 单管理员本地实例</p>
+</div>
+
+<!-- 主界面 -->
+<div id="app" style="display:none">
+  <div class="shell">
+    <!-- 侧栏导航：品牌 + 纵向页签 + 会话信息（靛青·云灰视觉体系 V4） -->
+    <aside class="sidebar">
+      <div class="side-brand">
+        <div class="brand-mark"><svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 3.5h7.5L19 8v11a1.5 1.5 0 0 1-1.5 1.5h-10A1.5 1.5 0 0 1 6 19V5a1.5 1.5 0 0 1 1-1.5z"/><path d="M14.5 3.5V8H19"/><path d="M9.5 12.5h5"/><path d="M9.5 15.5h3"/></svg></div>
+        <div>
+          <div class="brand-name">AutoDocCrawler</div>
+          <div class="brand-sub">采集 · 转换 · 发布</div>
+        </div>
+      </div>
+
+      <nav class="side-nav">
+        <div class="side-label">工作区</div>
+        <div class="tabs">
+          <div class="tab active" data-tab="config" role="button" tabindex="0" aria-label="参数中心">
+            <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 4v16"/><path d="M12 4v16"/><path d="M18 4v16"/><circle cx="6" cy="14.5" r="2" fill="currentColor" stroke="none"/><circle cx="12" cy="8" r="2" fill="currentColor" stroke="none"/><circle cx="18" cy="16.5" r="2" fill="currentColor" stroke="none"/></svg>
+            <span>参数中心</span>
+          </div>
+          <div class="tab" data-tab="crawl" role="button" tabindex="0" aria-label="采集发起">
+            <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3.2"/><path d="M12 18.3v3.2"/><path d="M2.5 12h3.2"/><path d="M18.3 12h3.2"/></svg>
+            <span>采集发起</span>
+          </div>
+          <div class="tab" data-tab="tasks" role="button" tabindex="0" aria-label="任务看板">
+            <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="2.6" height="2.6" rx="0.8" fill="currentColor" stroke="none"/><path d="M8.6 6.3H20"/><rect x="3.5" y="10.7" width="2.6" height="2.6" rx="0.8" fill="currentColor" stroke="none"/><path d="M8.6 12H17"/><rect x="3.5" y="16.4" width="2.6" height="2.6" rx="0.8" fill="currentColor" stroke="none"/><path d="M8.6 17.7H18.5"/></svg>
+            <span>任务看板</span>
+          </div>
+          <div class="tab" data-tab="wpassist" role="button" tabindex="0" aria-label="发布中心">
+            <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 11 13.2"/><path d="M21.5 3.5 14.6 20.5l-3.6-7.3-7.4-3.6z"/></svg>
+            <span>发布中心</span>
+          </div>
+          <div class="tab" data-tab="accounts" role="button" tabindex="0" aria-label="凭据库">
+            <svg class="ic" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8.2" cy="15.8" r="4.2"/><path d="M11.2 12.8 20.5 3.5"/><path d="M16.5 7.5l3 3"/><path d="M13.4 10.6l2 2"/></svg>
+            <span>凭据库</span>
+          </div>
+        </div>
+      </nav>
+
+      <div class="side-foot">
+        <div class="tb-user">
+          <span class="tb-avatar"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5.5" width="18" height="13" rx="2.5"/><circle cx="9" cy="10.8" r="1.9"/><path d="M14 9.8h4.5"/><path d="M14 12.8h4.5"/><path d="M6.3 15.4c.9-1.3 4.5-1.3 5.4 0"/></svg></span>
+          <div>
+            <div class="tb-user-name"><span id="whoami"></span></div>
+            <div class="tb-role">Administrator</div>
+          </div>
+        </div>
+        <button class="btn-ghost btn-sm" onclick="logout()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13.5 4.5H17a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2h-3.5"/><path d="M9.5 8.5 5.5 12l4 3.5"/><path d="M5.5 12H15"/></svg>退出</button>
+      </div>
+    </aside>
+
+    <main class="content">
+  <div class="wrap">
+    <!-- 参数中心 -->
+    <div class="panel active" id="tab-config">
+      <div class="page-head">
+        <div class="page-head-row">
+          <div>
+            <span class="eyebrow">01 · 全局配置</span>
+            <h1>参数中心</h1>
+          </div>
+          <div class="head-actions">
+            <button class="btn-ghost btn-sm" type="button" onclick="expandAllCfg(true)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>展开全部</button>
+            <button class="btn-ghost btn-sm" type="button" onclick="expandAllCfg(false)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/></svg>收起全部</button>
+          </div>
+        </div>
+        <p>模型服务、采集引擎、发布通道与安全策略的全部可调参数集中在此；修改后点一次「保存全部配置」即刻生效。</p>
+      </div>
+      <div class="cfg-grid" id="cfgGrid">
+        <section class="card cfg-card" data-card-key="llm" id="cfgc-llm">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="cfgBody-llm">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/><path d="M9 3.5V6"/><path d="M15 3.5V6"/><path d="M9 18v2.5"/><path d="M15 18v2.5"/><path d="M3.5 9H6"/><path d="M3.5 15H6"/><path d="M18 9h2.5"/><path d="M18 15h2.5"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="cfgTitle-llm">模型服务接入</span>
+              <span class="cfg-desc">供应商预设 · 文本 / 生图 / 视频模型 · 参数自动微调</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="cfgBody-llm" role="region" aria-labelledby="cfgTitle-llm">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+          <div class="row">
+            <div>
+              <label>供应商</label>
+              <select id="cfg_provider" onchange="onLlmProviderChange()">
+                <option value="sensenova">SenseNova（商汤）</option>
+                <option value="minimax">MiniMax</option>
+                <option value="custom">自定义（OpenAI 兼容）</option>
+              </select>
+              <div class="hint" id="cfg_providerHint">OpenAI 兼容端点：任何实现 /v1/models、/v1/chat/completions、/v1/images/generations 的服务均可。</div>
+            </div>
+            <div style="align-self:end">
+              <button class="btn-ghost btn-sm" type="button" id="btnLlmModels" onclick="fetchLlmModels()">获取模型</button>
+              <div class="hint">用上方填写的 Base URL / API Key 拉取模型列表，填充下面三个模型输入框。</div>
+            </div>
+          </div>
+          <label>API Base URL <span class="muted">（需含 /v1；选供应商会自动填预设，可手动改）</span></label>
+          <input id="cfg_baseUrl" placeholder="https://api.openai.com/v1">
+          <label>API Key <span class="muted">（仅显示是否已设置，不会回显明文；文本与生图复用同一把 Key）</span></label>
+          <input id="cfg_apiKey" type="password" placeholder="留空表示不修改">
+          <div class="row">
+            <div><label>文本模型</label><input id="cfg_model" list="llmModelOpts" placeholder="gpt-4o-mini">
+              <div class="hint">关键词自主发现与智能调参走这个模型（OpenAI 兼容 chat 端点）。</div></div>
+            <div><label>请求超时(ms)</label><input id="cfg_timeout" type="number"></div>
+          </div>
+          <div class="row">
+            <div><label>生图模型</label><input id="cfg_imageModel" list="llmImageModelOpts" placeholder="留空=不生图">
+              <div class="hint" id="cfg_imageModelHint">点「获取模型」后仅列出供应商标注为生图（output modalities 含 image）的模型。</div></div>
+            <div><label>视频模型（占位）</label><input id="cfg_videoModel" list="llmVideoModelOpts" placeholder="留空=不使用">
+              <div class="hint">本期仅保存配置与下拉回填，未实现视频生成调用链。</div></div>
+          </div>
+          <div class="row">
+            <div>
+              <label>生图画面比例</label>
+              <select id="cfg_imageAspectRatio">
+                <option value="1:1">1:1（方形）</option>
+                <option value="16:9">16:9（横版）</option>
+                <option value="9:16">9:16（竖版）</option>
+                <option value="4:3">4:3</option>
+                <option value="3:4">3:4</option>
+                <option value="3:2">3:2</option>
+                <option value="2:3">2:3</option>
+                <option value="21:9">21:9（宽屏）</option>
+              </select>
+              <div class="hint">仅 MiniMax 请求体携带 aspect_ratio；其余供应商忽略该值。</div>
+            </div>
+            <div>
+              <label class="switch" style="margin-top:0"><input type="checkbox" id="cfg_wpAutoFeaturedImage"> 无特色图时生图当特色图</label>
+              <div class="hint">发布到 WordPress 时，若文章没有特色图，则用上方生图模型生成一张并设为特色图（走 WP 媒体库上传）。总开关，默认关。</div>
+            </div>
+          </div>
+          <datalist id="llmModelOpts"></datalist>
+          <datalist id="llmImageModelOpts"></datalist>
+          <datalist id="llmVideoModelOpts"></datalist>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card cfg-card" data-card-key="engine" id="cfgc-engine">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="cfgBody-engine">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4.5 17a9 9 0 1 1 15 0"/><path d="M12 13.5 16 8.5"/><path d="M3.5 17H6"/><path d="M18 17h2.5"/><path d="M12 4.5V6.5"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="cfgTitle-engine">采集引擎调优</span>
+              <span class="cfg-desc">并发与限流 · 重试与缓冲 · 抓取节律</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="cfgBody-engine" role="region" aria-labelledby="cfgTitle-engine">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+          <div class="row">
+            <div><label>输出目录</label><input id="cfg_outputDir"></div>
+            <div><label>并发数</label><input id="cfg_concurrency" type="number" min="1" max="64"></div>
+          </div>
+          <div class="row">
+            <div>
+              <label>浏览器并发（SPA 渲染池）</label>
+              <input id="cfg_browsers" type="number" min="1" max="8">
+              <div class="hint">同时渲染的 SPA 页面上限，过大占用内存越高。</div>
+            </div>
+            <div>
+              <label>重试次数</label>
+              <input id="cfg_retryMax" type="number" min="0" max="10">
+              <div class="hint">单个抓取单元失败后的最大重试次数，0 表示不重试。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>限流（每 host 请求/分钟）</label>
+              <input id="cfg_rateLimitPerMin" type="number" min="1" max="100000">
+              <div class="hint">对目标站点的每分钟请求上限（令牌桶速率），过大有封禁风险。</div>
+            </div>
+            <div>
+              <label>令牌桶突发容量</label>
+              <input id="cfg_rateBurst" type="number" min="1" max="1000">
+              <div class="hint">允许的短时突发请求数，越大对目标站瞬间压力越大。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>批量大小（事件缓冲条数）</label>
+              <input id="cfg_batchSize" type="number" min="1" max="10000">
+              <div class="hint">事件/清单缓冲攒满该条数即冲刷落盘。</div>
+            </div>
+            <div>
+              <label>事件冲刷间隔(ms)</label>
+              <input id="cfg_flushIntervalMs" type="number" min="50" max="60000">
+              <div class="hint">缓冲定时冲刷间隔，过大中断时可能丢末批，过小写盘频繁。</div>
+            </div>
+          </div>
+          <div class="row">
+            <div>
+              <label>robots.txt 模式</label>
+              <select id="cfg_robots">
+                <option value="log">记录（log，默认）</option>
+                <option value="enforce">强制（enforce，禁止即跳过）</option>
+                <option value="off">关闭（off，不请求 robots.txt）</option>
+              </select>
+              <div class="hint">站点抓取按 robots.txt 评估：log 仅记事件不改变行为；enforce 命中 Disallow 即跳过；off 完全不请求。API/知识库/仓库三通道不受约束。</div>
+            </div>
+            <div>
+              <label>翻页展开预算</label>
+              <input id="cfg_paginationBudget" type="number" min="0" max="10000">
+              <div class="hint">目录抽取后自动展开列表页分页的最大页数（rel=next 优先），0=关闭。</div>
+            </div>
+          </div>
+          <label>LLM 自动调参</label>
+          <label class="switch" style="margin-top:0"><input type="checkbox" id="cfg_autoTune"> 启用 autoTune（任务完成后按异常自动调参）</label>
+          <div class="hint">总开关：未配置 LLM key 时静默降级，不影响正常爬取。</div>
+          <label>User-Agent</label>
+          <input id="cfg_ua">
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card cfg-card" data-card-key="wp" id="cfgc-wp">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="cfgBody-wp">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c3.1 2.5 3.1 14.5 0 17"/><path d="M12 3.5c-3.1 2.5-3.1 14.5 0 17"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="cfgTitle-wp">WordPress 发布通道</span>
+              <span class="cfg-desc">站点接入 · 应用密码 · 排程 · 查重与冲突策略</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="cfgBody-wp" role="region" aria-labelledby="cfgTitle-wp">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <div class="row">
+                  <div><label>WordPress 站点地址</label><input id="cfg_wpUrl" placeholder="https://blog.example.com"></div>
+                  <div><label>用户名</label><input id="cfg_wpUser" placeholder="admin"></div>
+                </div>
+                <label>应用密码 <span class="muted">（WP 后台 Users→Profile→Application Passwords 生成；仅显示是否已设置）</span></label>
+                <input id="cfg_wpPass" type="password" placeholder="留空表示不修改">
+                <div class="row">
+                  <div>
+                    <label>新文章默认状态</label>
+                    <select id="cfg_wpStatus">
+                      <option value="draft">草稿（draft，发布前人工过目）</option>
+                      <option value="publish">直接发布（publish）</option>
+                      <option value="private">私密（private）</option>
+                      <option value="pending">待审（pending）</option>
+                    </select>
+                  </div>
+                  <div style="align-self:end">
+                    <label class="switch" style="margin-top:0"><input type="checkbox" id="cfg_wpCat"> 按站点名自动建分类</label>
+                    <div class="hint">开启后每个采集站点的文章归入同名 WP 分类。</div>
+                  </div>
+                </div>
+                <label>递增排程起始日期</label>
+                <input id="cfg_wpScheduleStart" type="date">
+                <div class="hint">仅「新文章默认状态=直接发布」时生效：留空=立即发布。填写后从该日期起按上方「定时发布策略」生成槽位（每日一篇=该日起每日一篇，时刻按起始时刻、默认 00:00；定点/随机=按策略时刻生成）。起始日期早于今天时，已过期槽位按原时间提交并由 WordPress 立即发布（补发），不会静默跳过。批量任务发布与发布助手各自独立计数，重启不归零。</div>
+                <label>定时发布策略</label>
+                <select id="cfg_wpScheduleMode" onchange="syncScheduleMode()">
+                  <option value="off">每日一篇（现状）</option>
+                  <option value="fixed">定点时刻</option>
+                  <option value="random">随机时段</option>
+                </select>
+                <div class="hint">策略为全局配置：批量任务发布与发布助手共用同一份策略，但各自独立计数（沿用现有 scope 隔离）；重启续增。</div>
+                <div id="cfgSchedPerDayRow">
+                  <label>每天篇数</label>
+                  <input id="cfg_wpSchedulePerDay" type="number" min="1" max="100" placeholder="1">
+                  <div class="hint">每天发布的篇数 N（正整数）。当日已分配的槽位按旧配置用完，次日生效。</div>
+                </div>
+                <div id="cfgSchedFixedRow" style="display:none">
+                  <label>定点时刻列表</label>
+                  <input id="cfg_wpScheduleFixedTimes" placeholder="09:00,15:00">
+                  <div class="hint">每天按篇数依次取用时刻，篇数多于时刻数时在列表内循环复用（如列表 09:00,15:00、每天 3 篇 → 09:00、15:00、09:00）。</div>
+                </div>
+                <div id="cfgSchedRandomRow" style="display:none">
+                  <div class="row">
+                    <div><label>随机时段起</label><input id="cfg_wpScheduleRandomFrom" type="time"></div>
+                    <div><label>随机时段止</label><input id="cfg_wpScheduleRandomTo" type="time"></div>
+                  </div>
+                  <div class="hint">每天在时段内随机取 N 个互不重复的分钟点、升序分配；时段分钟数不足 N 时按容量截断并记录告警。</div>
+                </div>
+                <label>起始时刻</label>
+                <input id="cfg_wpScheduleStartTime" type="time">
+                <div class="hint">仅「每日一篇」模式生效：首篇 = 起始日期 + 该时刻，之后每日同刻顺延；留空 = 00:00（与现状一致）。需与起始日期配套：起始日期留空（立即发布）时填写本项会被拒绝。定点/随机模式下不生效（当日时刻由策略决定）。</div>
+                <label class="switch"><input type="checkbox" id="cfg_wpAuto"> 采集完成后自动发布</label>
+                <div class="hint">开关开启后，之后完成的任务自动发布（状态按上方默认值，建议保持草稿先人工过目）；每任务终身自动发布一次。单个任务可在提交时用「完成后自动发布」参数强制开/关。</div>
+                <div class="row">
+                  <div>
+                    <label>发布前查重</label>
+                    <select id="cfg_wpDedupeMode">
+                      <option value="off">关闭（off，允许重复文章）</option>
+                      <option value="title">按标题（title）</option>
+                      <option value="slug">按 slug（slug）</option>
+                      <option value="both">标题 + slug（both，推荐）</option>
+                    </select>
+                    <div class="hint">发文前先比对远端已有文章，命中时按下方「发布冲突策略」处置，避免重复发布。</div>
+                  </div>
+                  <div>
+                    <label>发布冲突策略</label>
+                    <select id="cfg_wpConflictPolicy">
+                      <option value="skip">跳过（skip，默认）</option>
+                      <option value="overwrite">覆盖（overwrite）</option>
+                    </select>
+                    <div class="hint">查重命中远端已有文章时的处置：skip=保留远端内容、跳过本篇；overwrite=用本篇内容覆盖远端。经「保存全部配置」写入配置接口。</div>
+                  </div>
+                </div>
+                <div class="row">
+                  <div>
+                    <label>正文图片转存目标</label>
+                    <select id="cfg_wpImageTarget">
+                      <option value="minio">MinIO 图床（minio，默认）</option>
+                      <option value="media">WordPress 媒体库（media）</option>
+                      <option value="none">不转存（none，保留原样）</option>
+                    </select>
+                    <div class="hint">仅处理 data:image 内联图；远程图片不会抓取。</div>
+                  </div>
+                  <div>
+                    <label>WordPress 请求超时(ms)</label>
+                    <input id="cfg_wpTimeoutMs" type="number" min="5000" max="300000">
+                    <div class="hint">REST 请求超时；图片多或站点较慢时适当调大（5000–300000）。</div>
+                  </div>
+                </div>
+                <div class="form-actions" style="margin-top:14px">
+                  <button class="btn-ghost btn-sm" onclick="testWp()" id="btnTestWp"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 11.5V12a9.5 9.5 0 1 1-5.6-8.7"/><path d="M21.5 4.5 12 14l-3-3"/></svg>测试连接</button>
+                  <span id="wpTestOut" class="hint" style="margin:0"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card cfg-card" data-card-key="minio" id="cfgc-minio">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="cfgBody-minio">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18.5h9.8a3.7 3.7 0 0 0 .6-7.35A6 6 0 0 0 6.2 9.85 4.35 4.35 0 0 0 7.5 18.5z"/><path d="M12 15V8.5"/><path d="M9.5 11 12 8.5 14.5 11"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="cfgTitle-minio">对象存储图床</span>
+              <span class="cfg-desc">S3 兼容存储桶 · 对象键模板 · 外链策略</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="cfgBody-minio" role="region" aria-labelledby="cfgTitle-minio">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <div class="row">
+                  <div><label>Endpoint</label><input id="cfg_minioEp" placeholder="https://minio.example.com"></div>
+                  <div><label>存储桶</label><input id="cfg_minioBucket" placeholder="developer"></div>
+                </div>
+                <div class="row">
+                  <div><label>Access Key</label><input id="cfg_minioAk"></div>
+                  <div><label>Secret Key <span class="muted">（仅显示是否已设置）</span></label><input id="cfg_minioSk" type="password" placeholder="留空表示不修改"></div>
+                </div>
+                <label>对象键前缀</label>
+                <input id="cfg_minioPrefix" placeholder="wp-media">
+                <div class="hint">发布图片落在 <span class="muted">&lt;前缀&gt;/&lt;年月&gt;/&lt;内容哈希&gt;.&lt;扩展名&gt;</span>；同图自动去重、重发不覆盖。图片直链需桶策略允许匿名读（read）。</div>
+                <label>对象键模板</label>
+                <input id="cfg_minioKeyTemplate" placeholder="{prefix}/{yyyy}{mm}/{sha1}.{ext}">
+                <div class="hint">可用占位符：{prefix} {yyyy} {mm} {sha1} {ext}；留空则用默认模板。</div>
+                <div class="row">
+                  <div>
+                    <label>同名冲突策略</label>
+                    <select id="cfg_minioConflictPolicy">
+                      <option value="rename">自动改名（rename，默认）</option>
+                      <option value="overwrite">覆盖同名（overwrite）</option>
+                      <option value="skip">跳过同名（skip）</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>外链方式</label>
+                    <select id="cfg_minioUrlMode" onchange="syncMinioUrlMode()">
+                      <option value="public">公开直链（public，默认）</option>
+                      <option value="presign">预签名临时链接（presign）</option>
+                    </select>
+                  </div>
+                </div>
+                <label>预签名有效期（秒）</label>
+                <input id="cfg_minioPresignTtlSec" type="number" min="60" max="604800">
+                <div class="hint" id="minioPresignWarn" style="color:var(--danger);font-weight:700;display:flex;gap:6px;align-items:flex-start">
+                  <svg class="ic" width="14" height="14" style="margin-top:2px" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10.4 4 2.3 18a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3L13.6 4a2 2 0 0 0-3.2 0z"/><path d="M12 9.5v4"/><path d="M12 16.8h.01"/></svg>
+                  <span>预签名链接会过期，写进文章后图片会失效，仅用于临时分享（60–604800 秒）。</span>
+                </div>
+                <div class="form-actions" style="margin-top:14px">
+                  <button class="btn-ghost btn-sm" onclick="testMinio()" id="btnTestMinio"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 11.5V12a9.5 9.5 0 1 1-5.6-8.7"/><path d="M21.5 4.5 12 14l-3-3"/></svg>测试存储连接</button>
+                  <span id="minioTestOut" class="hint" style="margin:0"></span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card cfg-card" data-card-key="access" id="cfgc-access">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="cfgBody-access">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l7 2.8v5.7c0 4.4-2.9 7.6-7 9.5-4.1-1.9-7-5.1-7-9.5V5.8L12 3z"/><path d="M9.2 12.1l2 2 3.6-3.8"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="cfgTitle-access">安全与访问</span>
+              <span class="cfg-desc">后台端口 · 管理员密码 · 会话吊销</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="cfgBody-access" role="region" aria-labelledby="cfgTitle-access">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+          <div class="row">
+            <div><label>后台端口</label><input id="cfg_port" type="number"></div>
+            <div>
+              <label>修改密码（留空不改）</label>
+              <input id="cfg_pwd" type="password" placeholder="至少 8 位">
+              <div class="hint">密码至少 8 位；修改成功后其他已登录会话将被吊销。</div>
+            </div>
+          </div>
+          <div class="form-actions">
+            <button class="btn-primary" onclick="saveConfig()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>保存全部配置</button>
+            <button class="btn-ghost" onclick="loadConfig()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6L20.5 8"/><path d="M20.5 3.5V8H16"/></svg>重新读取</button>
+          </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <section class="card cfg-card card-danger" data-card-key="reset" id="cfgc-reset">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="cfgBody-reset">
+            <span class="card-ic red"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 6.5h17"/><path d="M8.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v1.5"/><path d="M18.5 6.5l-1 13a2 2 0 0 1-2 1.8h-7a2 2 0 0 1-2-1.8l-1-13"/><path d="M10.2 10.5v6"/><path d="M13.8 10.5v6"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="cfgTitle-reset">数据清除</span>
+              <span class="cfg-desc">不可逆操作 · 逐项勾选确认</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="cfgBody-reset" role="region" aria-labelledby="cfgTitle-reset">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+          <label style="display:block;margin:8px 0"><input type="checkbox" id="clr_tasks"> 采集数据（全部任务记录 + 产物目录；运行中任务将先自动协停）</label>
+          <label style="display:block;margin:8px 0"><input type="checkbox" id="clr_config"> 配置项（全部恢复默认值；保留登录密码与后台端口）</label>
+          <div class="form-actions" style="margin-top:14px">
+            <button class="btn-danger" onclick="maintenanceClear()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>执行清除</button>
+            <span id="clrHint"></span>
+          </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+
+    <!-- 发起采集 -->
+    <div class="panel" id="tab-crawl">
+      <div class="page-head">
+        <span class="eyebrow">02 · 任务发起</span>
+        <h1>采集控制台</h1>
+        <p>填写目标即刻开跑：单任务实时跟踪日志，批量与多目标由引擎统一入队调度。</p>
+      </div>
+      <div class="card">
+        <div class="card-h">
+          <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5.5" y="4" width="13" height="17" rx="2.5"/><path d="M9.5 4V3a1.5 1.5 0 0 1 1.5-1.5h2A1.5 1.5 0 0 1 14.5 3v1"/><path d="M9 10.5h6"/><path d="M9 14h6"/><path d="M9 17.5h3.5"/></svg></span>
+          <div class="card-h-txt">
+            <h2>新建采集任务</h2>
+            <p>选择提交模式并填写目标；进阶参数留空自动沿用全局默认</p>
+          </div>
+        </div>
+        <div class="notice" id="robotsModeNote" data-mode="log" role="note">
+          <svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3.2"/><path d="M12 18.3v3.2"/><path d="M2.5 12h3.2"/><path d="M18.3 12h3.2"/></svg>
+          <div>
+            <b>robots.txt 当前模式：<span id="robotsModeNow">log（仅记录）</span></b><br>
+            <span id="robotsModeDesc" class="muted">默认 log：仅记录命中事件、不拦截抓取。需要「命中 Disallow 即跳过」时，到「参数中心 · 采集引擎调优」切换 enforce。</span>
+          </div>
+        </div>
+        <div class="row">
+          <div>
+            <label>提交模式</label>
+            <select id="cmMode">
+              <option value="single">单任务（提交后下方实时刷日志）</option>
+              <option value="batch">批量任务（一组目标入队执行）</option>
+              <option value="multi">多任务提交（各配目标集）</option>
+            </select>
+          </div>
+          <div style="align-self:end"><p class="hint" style="margin:0 0 2px">批量 / 多任务提交成功后自动跳转「运行监控」查看队列。</p></div>
+        </div>
+
+        <!-- 单任务 -->
+        <div id="cmSingleBox">
+          <div class="row" style="margin-top:8px">
+            <div>
+              <label>模式</label>
+              <select id="mode">
+                <option value="keyword">关键词自主（发现官网→爬取→自愈）</option>
+                <option value="url">指定 URL</option>
+              </select>
+            </div>
+            <div><label>目标</label><input id="target" placeholder="如：GLM 文档 或 https://..."></div>
+          </div>
+          <label class="switch" style="margin-top:12px"><input type="checkbox" id="noImages"> 仅文本，跳过图片下载</label>
+        </div>
+
+        <!-- 批量 -->
+        <div id="cmBatchBox" style="display:none">
+          <div class="row" style="margin-top:8px">
+            <div>
+              <label>目标类型</label>
+              <select id="tkType">
+                <option value="mixed">混合（自动识别 http 前缀）</option>
+                <option value="url">URL 列表</option>
+                <option value="keyword">关键词列表</option>
+              </select>
+            </div>
+            <div><label>优先级（大者先跑）</label><input id="tkPriority" type="number" value="0"></div>
+          </div>
+          <label>任务名称（可选，默认取首个目标）</label>
+          <input id="tkName">
+          <label>目标列表（一行一个：URL / 关键词 / 账号页面地址逐条输入）</label>
+          <textarea id="tkTargets" rows="5" placeholder="https://docs.example.com&#10;GLM 文档&#10;https://open.feishu.cn/document/..."></textarea>
+        </div>
+
+        <!-- 多任务 -->
+        <div id="cmMultiBox" style="display:none;margin-top:8px">
+          <div class="hint" style="margin:0 0 8px">每个任务各自配置目标集；参数与下方「进阶参数」表单共用，提交时逐个调用 POST /api/tasks。</div>
+          <div id="tkMultiList"></div>
+          <button class="btn-ghost btn-sm" onclick="addTaskDraft()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14"/><path d="M5 12h14"/></svg>添加任务</button>
+        </div>
+
+        <!-- 参数 -->
+        <div id="cmParamsBox" style="display:none">
+          <h2 class="sub-h">进阶参数（可选，留空即取默认值）</h2>
+          <div class="row">
+            <div><label>并发（目标内章节级）</label><input id="p_concurrency" type="number" min="1" placeholder="4"></div>
+            <div><label>重试次数</label><input id="p_retries" type="number" min="0" placeholder="2"></div>
+          </div>
+          <div class="row">
+            <div><label>请求超时(ms)</label><input id="p_timeout" type="number" min="1000" placeholder="20000"></div>
+            <div><label>限流（每 host 请求/分钟）</label><input id="p_rate" type="number" min="1" placeholder="120"></div>
+          </div>
+          <div><label>批量大小（事件缓冲条数）</label><input id="p_batch" type="number" min="1" placeholder="100"></div>
+          <label class="switch"><input type="checkbox" id="p_noImages"> 仅文本，跳过图片下载</label>
+          <label class="switch"><input type="checkbox" id="p_autoTune"> LLM autoTune（目标完成后按异常自动调参；无 LLM key 静默降级）</label>
+          <label class="switch"><input type="checkbox" id="p_autoPublish"> 完成后自动发布（本任务强制开启自动发布 WordPress，覆盖全局开关）</label>
+          <p class="hint">提示：同一 URL/关键词已有未终态任务时，撞键目标会被标记为 skipped（附冲突任务号），不影响其他目标。</p>
+        </div>
+
+        <div class="form-actions" style="margin-top:16px">
+          <button class="btn-success" onclick="submitEntry()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 11 13"/><path d="M21.5 3.5 14.6 20.5l-3.6-7.3-7.4-3.6z"/></svg>立即执行</button>
+          <span id="tkSubmitHint"></span>
+        </div>
+      </div>
+
+      <div class="card" id="logCard">
+        <div class="card-h card-h-row">
+          <span class="card-ic slate"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="15" rx="2.5"/><path d="M7 9.5l3 2.5-3 2.5"/><path d="M12.5 15h4.5"/></svg></span>
+          <div class="card-h-txt">
+            <h2>执行日志流</h2>
+          </div>
+          <span id="jobStatus" class="badge b-run" style="display:none">运行中</span>
+        </div>
+        <div id="log" class="log"></div>
+      </div>
+    </div>
+
+    <!-- 任务流水 -->
+    <div class="panel" id="tab-tasks">
+      <div class="page-head">
+        <span class="eyebrow">03 · 运行观测</span>
+        <h1>任务看板</h1>
+        <p>任务按创建时间倒序陈列，展开任意一行即可查看目标明细、产物清单与执行日志。</p>
+      </div>
+      <div class="card">
+        <div class="card-h card-h-row">
+          <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="5" width="2.6" height="2.6" rx="0.8" fill="currentColor" stroke="none"/><path d="M8.6 6.3H20"/><rect x="3.5" y="10.7" width="2.6" height="2.6" rx="0.8" fill="currentColor" stroke="none"/><path d="M8.6 12H17"/><rect x="3.5" y="16.4" width="2.6" height="2.6" rx="0.8" fill="currentColor" stroke="none"/><path d="M8.6 17.7H18.5"/></svg></span>
+          <div class="card-h-txt">
+            <h2>队列总览 <span class="muted" style="font-size:11px;font-weight:500">（每 6 秒自动刷新）</span></h2>
+          </div>
+          <span id="outDir"></span>
+          <select id="tkFilter" style="width:auto" onchange="tkFilterChange()">
+            <option value="">全部状态</option>
+            <option value="queued">待执行</option>
+            <option value="running">执行中</option>
+            <option value="interrupted">已中断</option>
+            <option value="completed">已完成</option>
+            <option value="failed">已失败</option>
+            <option value="canceled">已取消</option>
+          </select>
+          <button class="btn-ghost" onclick="loadNewTasks()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6L20.5 8"/><path d="M20.5 3.5V8H16"/></svg>刷新</button>
+          <button class="btn-ghost" onclick="toggleOutputTree()" title="浏览 output 产物目录树"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>产物目录</button>
+        </div>
+        <div id="newTaskList"><span class="muted">加载中…</span></div>
+        <div class="pager">
+          <button class="btn-ghost btn-sm" onclick="tkPage(-1)"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 18l-6-6 6-6"/></svg>上一页</button>
+          <span id="tkPageInfo"></span>
+          <button class="btn-ghost btn-sm" onclick="tkPage(1)">下一页<svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18l6-6-6-6"/></svg></button>
+        </div>
+        <div id="outTreeBox" style="display:none;margin-top:14px">
+          <div class="flex" style="margin-bottom:6px">
+            <span style="font-size:12.5px;font-weight:700;color:var(--muted)">产物浏览</span>
+            <span id="outTreeDir" class="muted" style="font-size:11px"></span>
+          </div>
+          <div class="file-tree" id="outTree"><span class="muted">加载中…</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 站点凭据 -->
+    <div class="panel" id="tab-accounts">
+      <div class="page-head">
+        <span class="eyebrow">04 · 登录态托管</span>
+        <h1>凭据库</h1>
+        <p>按域名后缀集中托管站点登录态，采集命中该后缀时自动携带对应 Cookie；本页不展示、不回显任何 Cookie 内容。</p>
+      </div>
+      <div class="card">
+        <div class="card-h card-h-row">
+          <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.3v2.4"/></svg></span>
+          <div class="card-h-txt">
+            <h2>已托管凭据</h2>
+          </div>
+          <span id="accFeishuStatus">未登录</span>
+          <button class="btn-ghost" onclick="loadAccounts()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6L20.5 8"/><path d="M20.5 3.5V8H16"/></svg>刷新</button>
+          <button class="btn-primary" onclick="feishuLogin()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 11.5h.01"/><path d="M12 11.5h.01"/><path d="M15 11.5h.01"/><path d="M9 14.5h.01"/><path d="M12 14.5h.01"/></svg>飞书扫码登录</button>
+        </div>
+        <p class="hint" style="margin:0 0 12px">支持飞书扫码一键写入，也可手工粘贴 Cookie 登记。启用中的账号会在命中域名后缀时自动携带登录态；出于安全考虑，列表不展示 Cookie 内容，仅呈现健康度与最近使用时间。</p>
+        <div id="accountList"><span class="muted">加载中…</span></div>
+      </div>
+
+      <div class="card">
+        <div class="card-h">
+          <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 8V6a2 2 0 0 1 2-2h2"/><path d="M16 4h2a2 2 0 0 1 2 2v2"/><path d="M20 16v2a2 2 0 0 1-2 2h-2"/><path d="M8 20H6a2 2 0 0 1-2-2v-2"/><path d="M9 11.5h.01"/><path d="M12 11.5h.01"/><path d="M15 11.5h.01"/><path d="M9 14.5h.01"/><path d="M12 14.5h.01"/></svg></span>
+          <div class="card-h-txt">
+            <h2 id="accFormTitle">登记新凭据</h2>
+            <p>账号名称 · 域名后缀 · 登录态 Cookie</p>
+          </div>
+        </div>
+        <div class="row">
+          <div><label>名称</label><input id="acc_name" placeholder="如：飞书主账号"></div>
+          <div>
+            <label>站点域名</label>
+            <input id="acc_site" placeholder="如：feishu.cn">
+            <div class="hint">域名后缀形态（如 feishu.cn），目标站点命中该后缀时启用此账号的登录态。</div>
+          </div>
+        </div>
+        <label>Cookie</label>
+        <textarea id="acc_cookies" rows="3" placeholder="粘贴该站点的登录态 Cookie（多行或分号分隔均可）"></textarea>
+        <div class="hint">新增可留空创建占位账号；编辑时留空表示不修改现有 Cookie（后端不回显明文）。</div>
+        <div id="accEnabledWrap" style="display:none">
+          <label class="switch" style="margin-top:8px"><input type="checkbox" id="acc_enabled" checked> 启用该账号</label>
+        </div>
+        <div class="form-actions" style="margin-top:14px">
+          <!-- 按钮 label 由 JS 以 textContent 切换（保存 ↔ 保存修改），故保持纯文本不加内联图标 -->
+          <button class="btn-primary" id="accSubmitBtn" onclick="submitAccount()">保存</button>
+          <button class="btn-ghost" id="accCancelBtn" style="display:none" onclick="resetAccountForm()">取消编辑</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- 发布助手 -->
+    <div class="panel" id="tab-wpassist">
+      <div class="page-head">
+        <span class="eyebrow">05 · 内容发布</span>
+        <h1>发布中心</h1>
+        <p>直连 WordPress REST 与对象存储：单篇发文、在线改稿、媒体上传、连接体检与调度心跳一站完成。</p>
+      </div>
+
+      <div class="wpa-grid" id="wpaGrid">
+        <!-- 1）单篇发布 -->
+        <section class="card cfg-card open" data-card-key="single" id="wpaCard-single">
+          <button class="cfg-head" type="button" aria-expanded="true" aria-controls="wpaBody-single">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 11 13"/><path d="M21.5 3.5 14.6 20.5l-3.6-7.3-7.4-3.6z"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="wpaTitle-single">单篇发文</span>
+              <span class="cfg-desc">Markdown 正文 · 分类标签 · 特色图 · 内联图转存</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="wpaBody-single" role="region" aria-labelledby="wpaTitle-single">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <div class="row">
+                  <div><label>标题（可空，留空取正文一级标题）</label><input id="wpa_title" placeholder="留空则取正文一级标题"></div>
+                  <div>
+                    <label>状态</label>
+                    <select id="wpa_status">
+                      <option value="draft">草稿（draft）</option>
+                      <option value="publish">直接发布（publish）</option>
+                      <option value="private">私密（private）</option>
+                      <option value="pending">待审（pending）</option>
+                    </select>
+                  </div>
+                </div>
+                <label>指定本篇发布时间（可选，覆盖排程）</label>
+                <input id="wpa_date" type="datetime-local">
+                <div class="hint">留空：状态选「直接发布」时按「配置中枢 · 发布通道（WordPress）」的定时发布策略自动分配（默认每日一篇；配置定点/随机策略后按策略排布，重启续增）。填写：把本篇固定为精确时间（覆盖排程，仅本篇生效）。</div>
+                <div class="row">
+                  <div>
+                    <label>分类（逗号分隔，支持 ID 与名称）</label>
+                    <div class="wpa-tax-box">
+                      <select id="wpa_catsSelect" multiple size="4" aria-label="站点分类多选"></select>
+                      <button type="button" class="btn-ghost btn-sm" id="wpaCatsRefresh" title="重新读取站点分类" onclick="loadWpaTaxonomies(true)">↻</button>
+                    </div>
+                    <input id="wpa_cats" placeholder="1, 前端, 后端">
+                    <div class="hint" id="wpaCatsHint">下拉可多选（Ctrl/⌘ 或 Shift 连选）；也可直接输入 ID 或名称，提交时自动合并去重。</div>
+                  </div>
+                  <div>
+                    <label>标签（逗号分隔，支持 ID 与名称）</label>
+                    <div class="wpa-tax-box">
+                      <select id="wpa_tagsSelect" multiple size="4" aria-label="站点标签多选"></select>
+                      <button type="button" class="btn-ghost btn-sm" id="wpaTagsRefresh" title="重新读取站点标签" onclick="loadWpaTaxonomies(true)">↻</button>
+                    </div>
+                    <input id="wpa_tags" placeholder="javascript, 2">
+                    <div class="hint" id="wpaTagsHint">与分类同一次读取：多选与手动输入合并后提交。</div>
+                  </div>
+                </div>
+                <label>特色图 mediaId（可空）</label>
+                <input id="wpa_media" placeholder="例如 123">
+                <label>正文 Markdown</label>
+                <textarea id="wpa_markdown" rows="12" placeholder="# 正文标题&#10;&#10;## 章节&#10;&#10;正文内容…"></textarea>
+                <div class="row" style="margin-top:12px">
+                  <div>
+                    <label class="switch" style="margin-top:0"><input type="checkbox" id="wpa_uploadImages" checked> 内联图转存图床</label>
+                    <div class="hint">正文中的 data:image 内联图上传到图床并替换为外链；远程 URL 一律不抓取（防 SSRF）。</div>
+                  </div>
+                  <div>
+                    <label class="switch" style="margin-top:0"><input type="checkbox" id="wpa_dedupe" checked> 发布前查重</label>
+                    <div class="hint">命中同标题文章时改走更新（按「配置中枢 · 发布通道（WordPress）」的查重策略）。</div>
+                  </div>
+                </div>
+                <label>本地图片目录（可选）</label>
+                <input id="wpa_imageBaseDir" placeholder="留空则不处理本地图片；填章节 .md 所在目录，需在产物根 output/ 内">
+                <div class="hint">粘贴含本地图片引用（如 <code>![图](./assets/x.png)</code>）的采集正文时填写：这些图片会上传图床并替换为公网直链。目录须在产物根 output/ 内；越界引用会被跳过并告警。</div>
+                <div class="form-actions" style="margin-top:14px">
+                  <button class="btn-primary" id="btnWpaPublish" onclick="wpaPublish()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.5 3.5 11 13"/><path d="M21.5 3.5 14.6 20.5l-3.6-7.3-7.4-3.6z"/></svg>发布</button>
+                  <span id="wpaPublishHint" class="hint" style="margin:0"></span>
+                </div>
+                <div class="wpa-result" id="wpaResult" style="display:none"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2）文章查询与更新 -->
+        <section class="card cfg-card" data-card-key="query" id="wpaCard-query">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="wpaBody-query">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.5"/><path d="M15.6 15.6 21 21"/><path d="M8.2 10.8h5.2"/><path d="M10.8 8.2v5.2"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="wpaTitle-query">在线文章库</span>
+              <span class="cfg-desc">关键词检索 · 载入改稿 · 按 ID 更新</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="wpaBody-query" role="region" aria-labelledby="wpaTitle-query">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <div class="wpa-toolbar">
+                  <div class="field"><label style="margin-top:0">搜索关键词</label><input id="wpa_search" placeholder="标题 / 正文关键词"></div>
+                  <div class="field"><label style="margin-top:0">状态筛选</label><select id="wpa_statusFilter"><option value="any">全部（any）</option><option value="publish">已发布（publish）</option><option value="future">定时（future）</option><option value="draft">草稿（draft）</option><option value="pending">待审（pending）</option><option value="private">私密（private）</option></select></div>
+                  <button class="btn-primary" id="btnWpaQuery" onclick="wpaQuery(1)"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.3"/><path d="M15.4 15.4 21 21"/></svg>查询</button>
+                </div>
+                <div class="hint" id="wpaQueryMeta" style="margin-top:10px"></div>
+                <div class="wpa-editbar" id="wpaUpdateBar">
+                  <span class="grow">当前载入 <b id="wpaUpdateId"></b>，修改后点「按 ID 更新」</span>
+                  <button class="btn-primary btn-sm" id="btnWpaUpdate" onclick="wpaUpdate()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><path d="M17 21v-8H7v8"/><path d="M7 3v5h8"/></svg>按 ID 更新</button>
+                </div>
+                <div class="table-wrap">
+                  <table class="tbl">
+                    <thead><tr><th>标题</th><th>状态</th><th>日期</th><th>ID</th><th>操作</th></tr></thead>
+                    <tbody id="wpaListBody"><tr><td colspan="5" class="muted">输入关键词后点「查询」</td></tr></tbody>
+                  </table>
+                </div>
+                <div class="pager" style="margin-top:10px;justify-content:flex-start">
+                  <button class="btn-ghost btn-sm" id="wpaPrevPage" onclick="wpaQueryPage(-1)">上一页</button>
+                  <span id="wpaPageInfo" class="hint" style="margin:0">第 1 页</span>
+                  <button class="btn-ghost btn-sm" id="wpaNextPage" onclick="wpaQueryPage(1)">下一页</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 3）媒体与图床 -->
+        <section class="card cfg-card" data-card-key="media" id="wpaCard-media">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="wpaBody-media">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="9" cy="9" r="1.6"/><path d="M20.5 15 15.5 10 5.5 20.5"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="wpaTitle-media">媒体上传</span>
+              <span class="cfg-desc">批量上传 MinIO 图床 / WP 媒体库</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="wpaBody-media" role="region" aria-labelledby="wpaTitle-media">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <label>选择文件（可多选）</label>
+                <input id="wpa_files" type="file" multiple accept="image/*">
+                <div class="row" style="margin-top:10px">
+                  <div><label>上传目标</label><select id="wpa_uploadTarget"><option value="minio">MinIO 图床（默认）</option><option value="wp">WordPress 媒体库</option></select></div>
+                  <div style="align-self:end"><button class="btn-primary" id="btnWpaUpload" onclick="wpaUploadFiles()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7.5 18h9.8a3.7 3.7 0 0 0 .6-7.3A6 6 0 0 0 6.2 9.4 4.3 4.3 0 0 0 7.5 18z"/><path d="M12 15.5V9"/><path d="M9.5 11.5 12 9l2.5 2.5"/></svg>上传全部</button></div>
+                </div>
+                <div class="hint">文件在浏览器端读取为 base64 后上传；单文件上限 20MB（由后端校验）。</div>
+                <div id="wpaMediaList" style="margin-top:10px"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 4）定时发布调度（T25-③：消费 GET /api/schedule/heartbeat 与 POST /api/schedule/stop） -->
+        <section class="card cfg-card" data-card-key="schedule" id="wpaCard-schedule">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="wpaBody-schedule">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="wpaTitle-schedule">定时发布调度</span>
+              <span class="cfg-desc">调度器心跳 · 最后活动时间 · 一键停止</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="wpaBody-schedule" role="region" aria-labelledby="wpaTitle-schedule">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <p class="hint" style="margin-top:0">发布中心打开期间每 10 秒轮询一次 GET /api/schedule/heartbeat：读到心跳即显示「调度器存活」与最后活动时间；超过 20 秒（2×轮询间隔）未更新会标红提示重启。读不到心跳时显示「未启用守护模式」，不影响任何发布动作。</p>
+                <div class="sched-line" id="schedHeartbeat">
+                  <span class="sched-dot is-idle" id="schedDot" aria-hidden="true"></span>
+                  <b id="schedState">检测中…</b>
+                  <span class="sched-last" id="schedLast">正在读取调度器心跳…</span>
+                </div>
+                <div class="form-actions" style="margin-top:12px">
+                  <button class="btn-ghost btn-sm" type="button" onclick="tickScheduleHeartbeat()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6L20.5 8"/><path d="M20.5 3.5V8H16"/></svg>立即检测</button>
+                  <button class="btn-danger btn-sm" type="button" id="btnSchedStop" onclick="stopScheduler()"><svg class="ic" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6.5" y="6.5" width="11" height="11" rx="1.8"/></svg>停止调度</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 5）连接诊断 -->
+        <section class="card cfg-card" data-card-key="probe" id="wpaCard-probe">
+          <button class="cfg-head" type="button" aria-expanded="false" aria-controls="wpaBody-probe">
+            <span class="card-ic"><svg class="ic" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12h4l2.3-5.5 3.8 11 2.4-5.5h6.5"/></svg></span>
+            <span class="card-h-txt">
+              <span class="cfg-title" id="wpaTitle-probe">连接体检</span>
+              <span class="cfg-desc">REST 入口 · 账号权限巡检</span>
+            </span>
+            <span class="cfg-arrow" aria-hidden="true"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></span>
+          </button>
+          <div class="cfg-body" id="wpaBody-probe" role="region" aria-labelledby="wpaTitle-probe">
+            <div class="cfg-body-inner">
+              <div class="cfg-content">
+                <p class="hint" style="margin-top:0">依次探测 /wp-json/（REST 入口）与 /wp-json/wp/v2/users/me?context=edit（账号与 publish_posts 权限），不改动任何数据。</p>
+                <div class="form-actions" style="margin-top:10px">
+                  <button class="btn-primary" id="btnWpaProbe" onclick="wpaProbe()"><svg class="ic" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 12h4l2.3-5.5 3.8 11 2.4-5.5h6.5"/></svg>立即诊断</button>
+                </div>
+                <div id="wpaProbeOut" style="margin-top:12px"></div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+    </main>
+  </div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+let token = localStorage.getItem('dc_token') || '';
+let activeTab = 'config';
+const $ = id => document.getElementById(id);
+
+// 内联线性 SVG 图标表（stroke=currentColor，无外部依赖）：供 JS 动态渲染的按钮/标签复用。
+// V4 重绘：1.7 统一线宽 + 圆角端点 + 几何化造型（与静态内联 SVG 同一套风格语言）。
+const ICONS = {
+  'link':'<path d="M9.8 13.2a4.2 4.2 0 0 0 6 0l3.2-3.2a4.24 4.24 0 1 0-6-6l-1.4 1.4"/><path d="M14.2 10.8a4.2 4.2 0 0 0-6 0l-3.2 3.2a4.24 4.24 0 1 0 6 6l1.4-1.4"/>',
+  'bot':'<rect x="4.5" y="8.5" width="15" height="10.5" rx="3"/><path d="M12 8.5V4"/><path d="M8.5 4h7"/><circle cx="9" cy="13" r="1.1" fill="currentColor" stroke="none"/><circle cx="15" cy="13" r="1.1" fill="currentColor" stroke="none"/><path d="M9.5 16.5h5"/>',
+  'shuffle':'<path d="M16 4h4.5v4.5"/><path d="M3.5 20.5 20.5 3.5"/><path d="M20.5 16v4.5H16"/><path d="M14 14l6.5 6.5"/><path d="M3.5 3.5 10 10"/>',
+  'check':'<path d="M4.5 12.5l5 5L19.5 6.5"/>',
+  'x':'<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
+  'alert':'<path d="M10.4 4 2.3 18a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3L13.6 4a2 2 0 0 0-3.2 0z"/><path d="M12 9.5v4"/><path d="M12 16.8h.01"/>',
+  'run':'<path d="M21.5 12h-4l-3 8-5-16-3 8h-4"/>',
+  'skip':'<path d="M6.5 4.5 16 12l-9.5 7.5z"/><path d="M19 5v14"/>',
+  'file':'<path d="M13.5 2.5h-7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-11z"/><path d="M13.5 2.5v7h6"/>',
+  'folder':'<path d="M21.5 18.5a2 2 0 0 1-2 2h-15a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2h4.5l2.5 3h8a2 2 0 0 1 2 2z"/>',
+  'package':'<path d="M20.5 15.5v-7a2 2 0 0 0-1-1.73l-6.5-3.7a2 2 0 0 0-2 0l-6.5 3.7a2 2 0 0 0-1 1.73v7a2 2 0 0 0 1 1.73l6.5 3.7a2 2 0 0 0 2 0l6.5-3.7a2 2 0 0 0 1-1.73z"/><path d="M3.6 7.3 12 12.1l8.4-4.8"/><path d="M12 21.5V12"/>',
+  'download':'<path d="M20.5 14.5v4a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2v-4"/><path d="M7 10.5l5 5 5-5"/><path d="M12 15.5v-13"/>',
+  'refresh':'<path d="M20.5 12a8.5 8.5 0 1 1-2.5-6L20.5 8"/><path d="M20.5 3.5V8H16"/>',
+  'play':'<path d="M7 4.5 19 12 7 19.5z"/>',
+  'stop':'<rect x="6.5" y="6.5" width="11" height="11" rx="1.8"/>',
+  'eye':'<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
+  'bulb':'<path d="M9.5 18h5"/><path d="M10.5 21h3"/><path d="M12 3a6 6 0 0 0-3.6 10.8c.7.55 1.35 1.5 1.35 2.45h4.5c0-.95.65-1.9 1.35-2.45A6 6 0 0 0 12 3z"/>',
+  'chev-r':'<path d="M9.5 18l6-6-6-6"/>',
+  'send':'<path d="M21.5 3.5 11 13"/><path d="M21.5 3.5 14.6 20.5l-3.6-7.3-7.4-3.6z"/>',
+  'img':'<rect x="3.5" y="3.5" width="17" height="17" rx="2.5"/><circle cx="9" cy="9" r="1.6"/><path d="M20.5 15 15.5 10 5.5 20.5"/>',
+  'edit':'<path d="M16.8 3.2a2.7 2.7 0 1 1 3.8 3.8L7.4 20.2 2.5 21.5l1.3-4.9z"/>',
+  'trash':'<path d="M3.5 6.5h17"/><path d="M8.5 6.5V5a1.5 1.5 0 0 1 1.5-1.5h4A1.5 1.5 0 0 1 15.5 5v1.5"/><path d="M18.5 6.5 17.6 19a2 2 0 0 1-2 1.8H8.4a2 2 0 0 1-2-1.8L5.5 6.5"/><path d="M10.2 10.5v6"/><path d="M13.8 10.5v6"/>'
+};
+function ico(name, s){
+  s = s || 15;
+  return '<svg class="ic" width="'+s+'" height="'+s+'" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+(ICONS[name]||'')+'</svg>';
+}
+
+function toast(msg, type='ok'){
+  const el = document.createElement('div');
+  el.className = 'toast '+type;
+  el.textContent = msg;
+  $('toast').appendChild(el);
+  setTimeout(()=>el.remove(), 2500);
+}
+
+// XSS 转义：所有动态插值一律过此函数（t.target/t.error/文件名等）
+function esc(s){ return String(s??'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function numOr(v, d){ const n=Number(v); return v!=='' && !Number.isNaN(n) ? n : d; }
+
+async function api(path, opts={}){
+  const headers = {'Content-Type':'application/json'};
+  if (token) headers['Authorization'] = 'Bearer '+token;
+  // E6（质量审计）：fetch 网络层失败（断网/反代 502 返回 HTML 错误页）原来会让 r.json() 抛错，
+  // 调用方无 catch 时按钮假死无任何提示。统一收口：网络异常与非 JSON 响应都转成 {error} 形态，
+  // 调用方按既有 r.error 分支即可给出提示。
+  let r;
+  try { r = await fetch(path, {...opts, headers}); }
+  catch { return { ok:false, error:'网络请求失败：无法连接服务端（请检查服务是否运行）' }; }
+  if (r.status === 401){
+    token=''; localStorage.removeItem('dc_token'); stopAllTaskEvents(); showLogin();
+    // 会话失效后同时停掉单任务日志轮询：否则 800ms 无鉴权请求持续空转且 catch 吞掉 401 永不自停
+    if (pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+    throw new Error('未授权');
+  }
+  const ct = r.headers.get('content-type') || '';
+  if (!ct.includes('application/json')) return { ok:false, error:`服务端返回了非 JSON 响应（HTTP ${r.status}），可能是网关/代理错误页` };
+  try { return await r.json(); }
+  catch { return { ok:false, error:`响应解析失败（HTTP ${r.status}）` }; }
+}
+
+function showLogin(){ $('login').style.display='flex'; $('app').style.display='none'; }
+function showApp(){ $('login').style.display='none'; $('app').style.display='block'; }
+
+async function doLogin(){
+  const pwd = $('loginPwd').value;
+  const r = await api('/api/login', {method:'POST', body:JSON.stringify({password:pwd})});
+  if (r.ok){
+    token = r.token; localStorage.setItem('dc_token', token);
+    afterLogin();
+  }
+  else toast(r.error||'登录失败','err');
+}
+function logout(){
+  api('/api/logout',{method:'POST'}).catch(()=>{});
+  token=''; localStorage.removeItem('dc_token'); stopAllTaskEvents(); showLogin();
+  // 登出即停掉单任务日志轮询（与 401 分支同口径），防止登出后继续无鉴权轮询
+  if (pollTimer){ clearInterval(pollTimer); pollTimer = null; }
+}
+
+// 登录后/会话恢复后的 UI 初始化（单管理员模型）
+function enterApp(){
+  showApp();
+  $('whoami').textContent = '管理员';
+}
+async function afterLogin(){
+  enterApp();
+  try { await loadConfig(); } catch {}
+}
+
+// 配置
+async function loadConfig(){
+  const c = await api('/api/config');
+  if (c && c.error){ toast('配置加载失败（'+c.error+'）','warn'); return; }
+  $('cfg_baseUrl').value = c.llmBaseUrl || '';
+  $('cfg_apiKey').value = c.llmApiKey || '';  // 已脱敏
+  $('cfg_model').value = c.llmModel || '';
+  $('cfg_timeout').value = c.requestTimeout || 20000;
+  // LLM 多供应商多模型回填：供应商决定 Base URL 预设与端点差异；三个模型输入框各配一个 datalist 下拉，
+  // 已保存值不在拉取列表里时也原样回显（用户手填的自定义模型 ID 不被堵死）。
+  $('cfg_provider').value = ['sensenova','minimax','custom'].includes(c.llmProvider) ? c.llmProvider : 'custom';
+  $('cfg_imageModel').value = c.llmImageModel || '';
+  $('cfg_videoModel').value = c.llmVideoModel || '';
+  $('cfg_imageAspectRatio').value = ['1:1','16:9','9:16','4:3','3:4','3:2','2:3','21:9'].includes(c.llmImageAspectRatio) ? c.llmImageAspectRatio : '1:1';
+  $('cfg_wpAutoFeaturedImage').checked = (c.wpAutoFeaturedImage === true || c.wpAutoFeaturedImage === 'true');
+  syncLlmProviderHint(); // 只刷说明文案：已保存的 Base URL 是用户手改过的真源，不被供应商预设覆盖
+  $('cfg_outputDir').value = c.outputDir || './output';
+  $('cfg_concurrency').value = c.concurrency || 4;
+  $('cfg_browsers').value = c.browserPoolSize || 1;
+  // v2 引擎 tunables 回填（retryMax 合法值含 0，不能用 || 兜底；布尔显式比较转 checkbox 勾选态）
+  $('cfg_retryMax').value = c.retryMax ?? 2;
+  $('cfg_rateLimitPerMin').value = c.rateLimitPerMin ?? 120;
+  $('cfg_rateBurst').value = c.rateBurst ?? 5;
+  $('cfg_batchSize').value = c.batchSize ?? 100;
+  $('cfg_flushIntervalMs').value = c.flushIntervalMs ?? 500;
+  $('cfg_autoTune').checked = (c.autoTuneEnabled === true || c.autoTuneEnabled === 'true');
+  // robots/sitemap/翻页接线回填（枚举值兜底 log；预算 0 合法，不能用 || 兜底）
+  $('cfg_robots').value = ['log','enforce','off'].includes(c.robotsMode) ? c.robotsMode : 'log';
+  $('cfg_paginationBudget').value = c.paginationBudget ?? 100;
+  $('cfg_ua').value = c.userAgent || '';
+  $('cfg_port').value = c.adminPort || 8787;
+  syncRobotsNote(); // T25-⑥：发起采集页的 robots 模式提示条跟随已加载配置刷新
+  // 发布渠道回填（密钥字段后端脱敏回显，此处仅呈现；留空=不修改由 saveConfig 控制）
+  $('cfg_wpUrl').value = c.wpSiteUrl || '';
+  $('cfg_wpUser').value = c.wpUsername || '';
+  $('cfg_wpPass').value = c.wpAppPassword || '';
+  $('cfg_wpStatus').value = c.wpDefaultStatus || 'draft';
+  // T25-① 发布冲突策略回填（overwrite|skip；未配置或后端未返回时兜底 skip）
+  $('cfg_wpConflictPolicy').value = ['overwrite','skip'].includes(c.wpConflictPolicy) ? c.wpConflictPolicy : 'skip';
+  // 递增排程起始日期：allowEmpty=true，空串是合法值（立即发布），必须用 ?? 回填而不是 ||
+  $('cfg_wpScheduleStart').value = c.wpScheduleStart ?? '';
+  // 定时发布策略回填：5 个 allowEmpty 字符串键空串是合法值（清空/未配置），必须 ?? 回填而不是 ||；
+  // perDay 为 int 用 ??（默认 1）。回填后按当前模式刷新显隐。
+  $('cfg_wpScheduleMode').value = ['off','fixed','random'].includes(c.wpScheduleMode) ? c.wpScheduleMode : 'off';
+  $('cfg_wpScheduleStartTime').value = c.wpScheduleStartTime ?? '';
+  $('cfg_wpSchedulePerDay').value = c.wpSchedulePerDay ?? 1;
+  $('cfg_wpScheduleFixedTimes').value = c.wpScheduleFixedTimes ?? '';
+  $('cfg_wpScheduleRandomFrom').value = c.wpScheduleRandomFrom ?? '';
+  $('cfg_wpScheduleRandomTo').value = c.wpScheduleRandomTo ?? '';
+  syncScheduleMode();
+  $('cfg_wpCat').checked = (c.wpCategoryEnabled === true || c.wpCategoryEnabled === 'true' || c.wpCategoryEnabled === undefined);
+  $('cfg_wpAuto').checked = (c.wpAutoPublish === true || c.wpAutoPublish === 'true');
+  $('cfg_minioEp').value = c.minioEndpoint || 'https://minio.example.com';
+  $('cfg_minioBucket').value = c.minioBucket || 'developer';
+  $('cfg_minioAk').value = c.minioAccessKey || '';
+  $('cfg_minioSk').value = c.minioSecretKey || '';
+  $('cfg_minioPrefix').value = c.minioPrefix || 'wp-media';
+  // 发布通道新增项回填（枚举值兜底默认值；数值用 ??，因为 0 以外的合法最小值与「未配置」口径不同）
+  $('cfg_wpDedupeMode').value = ['off','title','slug','both'].includes(c.wpDedupeMode) ? c.wpDedupeMode : 'both';
+  $('cfg_wpImageTarget').value = ['minio','media','none'].includes(c.wpImageTarget) ? c.wpImageTarget : 'minio';
+  $('cfg_wpTimeoutMs').value = c.wpTimeoutMs ?? 60000;
+  $('cfg_minioConflictPolicy').value = ['rename','overwrite','skip'].includes(c.minioConflictPolicy) ? c.minioConflictPolicy : 'rename';
+  $('cfg_minioUrlMode').value = ['public','presign'].includes(c.minioUrlMode) ? c.minioUrlMode : 'public';
+  $('cfg_minioPresignTtlSec').value = c.minioPresignTtlSec ?? 3600;
+  // allowEmpty=true：空串是合法值，必须用 ?? 回填而不是 ||，避免把用户清空的模板误判成「未配置」
+  $('cfg_minioKeyTemplate').value = c.minioKeyTemplate ?? '{prefix}/{yyyy}{mm}/{sha1}.{ext}';
+  syncMinioUrlMode();
+  $('outDir').textContent = c.outputDir || './output';
+}
+// 外链方式切换时，同步高亮预签名警示（选中 presign 时视觉提示更强；选 public 时弱化但保留）
+function syncMinioUrlMode(){
+  const el = $('minioPresignWarn');
+  if (!el) return;
+  el.style.opacity = ($('cfg_minioUrlMode').value === 'presign') ? '1' : '0.55';
+}
+
+// 定时发布策略显隐：策略下拉切换时，按 mode 显示/隐藏「每天篇数 / 定点时刻列表 / 随机时段」三组区块
+// （起始时刻恒显——它只对「每日一篇」模式生效，三种模式下都可能需要查看）。loadConfig 回填后也调用一次。
+function syncScheduleMode(){
+  const sel = $('cfg_wpScheduleMode');
+  const mode = sel ? sel.value : 'off';
+  const show = (id, on) => { const el = $(id); if (el) el.style.display = on ? '' : 'none'; };
+  show('cfgSchedPerDayRow', mode !== 'off');
+  show('cfgSchedFixedRow', mode === 'fixed');
+  show('cfgSchedRandomRow', mode === 'random');
+}
+
+// T25-⑥：发起采集页显著展示当前 robots.txt 模式与后果（默认 log=不拦截仅记录）。
+// 数据源是参数中心的 cfg_robots 下拉（loadConfig 回填、保存后重读回填），不额外打接口；
+// 切到采集页时也刷一次，保证用户改了下拉未保存时提示条与表单当前值一致。
+const ROBOTS_MODE_NOTE = {
+  log:     ['log（仅记录）', '默认模式：命中 robots.txt 规则只记录事件、不拦截抓取。需要「命中 Disallow 即跳过」时，到「参数中心 · 采集引擎调优」切换 enforce。'],
+  enforce: ['enforce（强制）', '命中 Disallow 的目标 URL 将被跳过、不发起请求；仅约束站点抓取通道（API/知识库/仓库三通道不受影响）。'],
+  off:     ['off（关闭）', '完全不请求 robots.txt、直接抓取；请自行确认目标站点允许采集。'],
+};
+function syncRobotsNote(){
+  const el = $('robotsModeNote');
+  if (!el) return;
+  const v = ($('cfg_robots') || {}).value;
+  const note = ROBOTS_MODE_NOTE[v] || ROBOTS_MODE_NOTE.log;
+  const nameEl = $('robotsModeNow'), descEl = $('robotsModeDesc');
+  if (nameEl) nameEl.textContent = note[0];
+  if (descEl) descEl.textContent = note[1];
+  el.dataset.mode = v || 'log';
+}
+
+// ============ LLM 多供应商多模型（参数中心 → LLM 服务接入）============
+// 契约：POST /api/llm/models {baseUrl, apiKey?} → {ok:true, models:[{id,inputModalities,outputModalities}]}；
+//       apiKey 省略/空串/等于脱敏掩码时由后端回退已保存值（与「留空=不修改」同语义）。
+// 供应商预设与 src/publisher/imageGen.mjs 的 LLM_PROVIDERS 同源（前端硬编码副本：单文件内联脚本不外置）。
+const LLM_PROVIDER_PRESETS = [
+  { id:'sensenova', baseUrl:'https://token.sensenova.cn/v1', hint:'SenseNova（商汤）：文本走 OpenAI 兼容 /v1/chat/completions，生图走 /v1/images/generations（base64）。Base URL 需含 /v1。' },
+  { id:'minimax', baseUrl:'https://api.minimax.cn/v1', hint:'MiniMax：文本走 OpenAI 兼容 /v1/chat/completions，生图走自有 /v1/image_generation（默认 base64，可配画面比例）。Base URL 需含 /v1。' },
+  { id:'custom', baseUrl:'', hint:'自定义（OpenAI 兼容）：任何实现 /v1/models、/v1/chat/completions、/v1/images/generations 的服务。' },
+];
+const LLM_MASK = '••••••••'; // configStore.MASK 同值：后端据此刻判断「未修改」
+let llmModelsInflight = null; // 模块级去重：连点「获取模型」只发一次请求
+function llmProviderDef(id){
+  return LLM_PROVIDER_PRESETS.find(p => p.id === String(id || '')) || LLM_PROVIDER_PRESETS[LLM_PROVIDER_PRESETS.length - 1];
+}
+// 供应商切换：只在输入框为空、或当前值正是另一家预设时才自动填——用户手改过的地址绝不被覆盖
+function onLlmProviderChange(){
+  const def = llmProviderDef($('cfg_provider').value);
+  const el = $('cfg_baseUrl');
+  const cur = el.value.trim();
+  const isPreset = LLM_PROVIDER_PRESETS.some(p => p.baseUrl && cur === p.baseUrl);
+  if (def.baseUrl && (cur === '' || isPreset)) el.value = def.baseUrl;
+  syncLlmProviderHint();
+}
+// 只刷新供应商说明文案（不动 Base URL）——loadConfig 回填时用：已保存的 Base URL 是用户手改过的真源，
+// 回填阶段绝不能被供应商预设覆盖（那会把用户改过的地址悄悄换掉）。
+function syncLlmProviderHint(){
+  const def = llmProviderDef($('cfg_provider').value);
+  const hint = $('cfg_providerHint');
+  if (hint) hint.textContent = def.hint;
+}
+// 拉取模型列表并填充三个输入框的 datalist 下拉（用当前输入框的值，不是已保存配置）
+async function fetchLlmModels(){
+  const btn = $('btnLlmModels');
+  if (llmModelsInflight){ toast('正在获取模型列表，请稍候','warn'); return llmModelsInflight; }
+  const baseUrl = $('cfg_baseUrl').value.trim();
+  if (!/^https?:\/\//i.test(baseUrl)){ toast('请先填写 http(s):// 开头的 API Base URL（需含 /v1）','warn'); return; }
+  const apiKey = String($('cfg_apiKey').value ?? '');
+  const payload = { baseUrl };
+  if (apiKey.trim() !== '' && apiKey !== LLM_MASK) payload.apiKey = apiKey;
+  wpaSetBusy(btn, true);
+  llmModelsInflight = api('/api/llm/models', { method:'POST', body:JSON.stringify(payload) })
+    .catch(e => ({ ok:false, error:e.message }));
+  let r;
+  try { r = await llmModelsInflight; } finally { llmModelsInflight = null; wpaSetBusy(btn, false); }
+  if (!r || r.ok !== true){ toast((r && r.error) || '获取模型列表失败','err'); return; }
+  const models = Array.isArray(r.models) ? r.models : [];
+  fillLlmModelLists(models);
+  toast(models.length ? `已获取 ${models.length} 个模型` : '供应商未返回任何模型', models.length ? 'ok' : 'warn');
+}
+// 填充 datalist：已保存/已手填的值不在列表里时保留为「当前值」选项，绝不把用户输入清掉
+function setModelDatalist(inputId, listId, items){
+  const input = $(inputId), list = $(listId);
+  if (!input || !list) return;
+  const seen = new Set(), opts = [];
+  for (const it of items){
+    const v = String(it.value || '').trim();
+    if (!v || seen.has(v)) continue;
+    seen.add(v); opts.push({ value:v, label:it.label || v });
+  }
+  const cur = input.value.trim();
+  if (cur && !seen.has(cur)) opts.unshift({ value:cur, label:`${cur}（当前值）` });
+  list.innerHTML = opts.map(o => `<option value="${esc(o.value)}">${esc(o.label)}</option>`).join('');
+}
+function fillLlmModelLists(models){
+  const hasModality = models.some(m => (m.outputModalities || []).length);
+  const imageList = models.filter(m => (m.outputModalities || []).includes('image'));
+  const videoList = models.filter(m => (m.outputModalities || []).includes('video'));
+  const all = models.map(m => ({ value:m.id, label:m.id }));
+  setModelDatalist('cfg_model', 'llmModelOpts', all);
+  // 生图下拉只列 outputModalities 含 image 的项并打标；供应商未回模态信息时全列 + hint 说明
+  setModelDatalist('cfg_imageModel', 'llmImageModelOpts',
+    (imageList.length ? imageList : (hasModality ? [] : models)).map(m => ({ value:m.id, label:`${m.id}（生图）` })));
+  setModelDatalist('cfg_videoModel', 'llmVideoModelOpts', (videoList.length ? videoList : (hasModality ? [] : models)).map(m => ({ value:m.id, label:m.id })));
+  const hint = $('cfg_imageModelHint');
+  if (hint){
+    hint.textContent = imageList.length
+      ? '仅列出供应商标注为生图（output modalities 含 image）的模型。'
+      : (hasModality ? '供应商未返回任何生图模型（output modalities 不含 image），生图下拉为空。'
+                     : '供应商未返回模态信息，已列出全部模型，请自行判断哪些支持生图。');
+  }
+}
+// silent=true：连接测试（testWp/testMinio）内部调用时抑制「配置已保存」toast，避免与测试结果提示混杂
+async function saveConfig(silent){
+  const payload = {
+    llmBaseUrl: $('cfg_baseUrl').value.trim(),
+    llmModel: $('cfg_model').value.trim(),
+    // LLM 多供应商多模型：三个模型字段 allowEmpty=true（空串=清空/不使用，照常提交）；
+    // 供应商 select 与比例 select 恒有合法值；特色图总开关按勾选状态提交
+    llmProvider: $('cfg_provider').value,
+    llmImageModel: $('cfg_imageModel').value.trim(),
+    llmVideoModel: $('cfg_videoModel').value.trim(),
+    llmImageAspectRatio: $('cfg_imageAspectRatio').value,
+    wpAutoFeaturedImage: $('cfg_wpAutoFeaturedImage').checked,
+    outputDir: $('cfg_outputDir').value.trim(),
+    userAgent: $('cfg_ua').value,
+  };
+  // 四个必传数值字段与 tunableNums 统一口径：留空 = 不提交该键。
+  // 原实现 Number('')=0 必传，清空任一项即触发后端 SCHEMA 下限拒绝（requestTimeout min:1000、adminPort min:1024）整卡 400。
+  const mustNums = [
+    ['cfg_timeout', 'requestTimeout'],
+    ['cfg_concurrency', 'concurrency'],
+    ['cfg_browsers', 'browserPoolSize'],
+    ['cfg_port', 'adminPort'],
+  ];
+  for (const [elId, key] of mustNums){
+    const raw = String($(elId).value ?? '').trim();
+    if (raw === '') continue;
+    const n = Number(raw);
+    if (!Number.isNaN(n)) payload[key] = n;
+  }
+  // F-10：llmApiKey 留空 = 未修改，不提交该键（对齐 tunableNums「留空跳过」策略）——
+  // 后端 setConfig 仅覆盖 payload 中出现的键，提交空串会把已存 Key 清空。
+  // 非空时原样提交：脱敏占位符由后端 setConfig 识别并跳过（表示未修改）。
+  const apiKey = String($('cfg_apiKey').value ?? '');
+  if (apiKey.trim() !== '') payload.llmApiKey = apiKey;
+  if ($('cfg_pwd').value) payload.adminPassword = $('cfg_pwd').value;
+  // v2 引擎 tunables：数值留空 = 未修改，不提交该键（后端 setConfig 仅覆盖 payload 中出现的键）
+  const tunableNums = [
+    ['cfg_retryMax', 'retryMax'],
+    ['cfg_rateLimitPerMin', 'rateLimitPerMin'],
+    ['cfg_rateBurst', 'rateBurst'],
+    ['cfg_batchSize', 'batchSize'],
+    ['cfg_flushIntervalMs', 'flushIntervalMs'],
+    ['cfg_paginationBudget', 'paginationBudget'],
+  ];
+  for (const [elId, key] of tunableNums){
+    const raw = String($(elId).value ?? '').trim();
+    if (raw === '') continue;
+    const n = Number(raw);
+    if (!Number.isNaN(n)) payload[key] = n; // 非整数/越界由后端 SCHEMA 校验并返回 errors
+  }
+  payload.autoTuneEnabled = $('cfg_autoTune').checked; // 布尔：按勾选状态提交
+  payload.robotsMode = $('cfg_robots').value; // robots.txt 模式（select 恒有合法值；后端 SCHEMA 枚举校验）
+  // 发布渠道：普通字段照常提交；两个密钥字段沿用 llmApiKey 的「留空=不修改」策略（空串不提交）
+  payload.wpSiteUrl = $('cfg_wpUrl').value.trim();
+  payload.wpUsername = $('cfg_wpUser').value.trim();
+  payload.wpDefaultStatus = $('cfg_wpStatus').value;
+  payload.wpScheduleStart = $('cfg_wpScheduleStart').value; // YYYY-MM-DD 或空串（后端 SCHEMA pattern 校验，空=立即发布）
+  // 定时发布策略：5 个 allowEmpty 字符串键恒提交——空串是合法值（清空/未配置），照常提交
+  payload.wpScheduleMode = $('cfg_wpScheduleMode').value;
+  payload.wpScheduleStartTime = $('cfg_wpScheduleStartTime').value;
+  payload.wpScheduleFixedTimes = $('cfg_wpScheduleFixedTimes').value.trim();
+  payload.wpScheduleRandomFrom = $('cfg_wpScheduleRandomFrom').value;
+  payload.wpScheduleRandomTo = $('cfg_wpScheduleRandomTo').value;
+  // wpSchedulePerDay（int）沿用 mustNums/tunableNums「留空 = 不提交该键」惯例：输入非空且为合法数才写入
+  // payload，留空即不提交（后端保留存量值）。防止 Number('')=0 必传撞 SCHEMA min:1 整卡 400
+  // （与 admin.html 上方 requestTimeout/adminPort 同款教训）。
+  {
+    const raw = String($('cfg_wpSchedulePerDay').value ?? '').trim();
+    if (raw !== '') { const n = Number(raw); if (!Number.isNaN(n)) payload.wpSchedulePerDay = n; }
+  }
+  payload.wpCategoryEnabled = $('cfg_wpCat').checked;
+  payload.wpAutoPublish = $('cfg_wpAuto').checked;
+  payload.minioEndpoint = $('cfg_minioEp').value.trim();
+  payload.minioBucket = $('cfg_minioBucket').value.trim();
+  payload.minioAccessKey = $('cfg_minioAk').value.trim();
+  payload.minioPrefix = $('cfg_minioPrefix').value.trim().replace(/^\/+|\/+$/g, '');
+  // 发布通道新增项：select 恒有合法值直接提交；数值沿用「留空=不修改」口径；键模板 allowEmpty=true 则空串也照提交（表示清空模板）
+  payload.wpDedupeMode = $('cfg_wpDedupeMode').value;
+  payload.wpConflictPolicy = $('cfg_wpConflictPolicy').value; // T25-①：发布冲突策略（select 恒有合法值，照常提交；configStore SCHEMA 注册后持久化）
+  payload.wpImageTarget = $('cfg_wpImageTarget').value;
+  payload.minioConflictPolicy = $('cfg_minioConflictPolicy').value;
+  payload.minioUrlMode = $('cfg_minioUrlMode').value;
+  payload.minioKeyTemplate = $('cfg_minioKeyTemplate').value.trim();
+  const wpNums = [
+    ['cfg_wpTimeoutMs', 'wpTimeoutMs'],
+    ['cfg_minioPresignTtlSec', 'minioPresignTtlSec'],
+  ];
+  for (const [elId, key] of wpNums){
+    const raw = String($(elId).value ?? '').trim();
+    if (raw === '') continue;
+    const n = Number(raw);
+    if (!Number.isNaN(n)) payload[key] = n; // 越界/非整数由后端 SCHEMA 校验并返回 errors
+  }
+  const wpPass = String($('cfg_wpPass').value ?? '');
+  if (wpPass.trim() !== '' && wpPass !== '••••••••') payload.wpAppPassword = wpPass;
+  const minioSk = String($('cfg_minioSk').value ?? '');
+  if (minioSk.trim() !== '' && minioSk !== '••••••••') payload.minioSecretKey = minioSk;
+  const r = await api('/api/config', {method:'POST', body:JSON.stringify(payload)});
+  if (r.ok){ if (!silent) toast('配置已保存'); $('cfg_pwd').value=''; loadConfig(); return true; }
+  toast((r.errors||[r.error]).join('；'), 'err');
+  return false;
+}
+
+// ============ 数据维护：一键清除 ============
+// 契约：POST /api/maintenance/clear {tasks:true, config:true} → {ok, cleared}
+async function maintenanceClear(){
+  const tasks = $('clr_tasks').checked, config = $('clr_config').checked;
+  if (!tasks && !config) { toast('请先勾选要清除的项目','warn'); return; }
+  const what = [tasks ? '采集数据' : '', config ? '配置项' : ''].filter(Boolean).join(' + ');
+  if (!confirm('确认清除【' + what + '】？该操作不可恢复。')) return;
+  try {
+    const r = await api('/api/maintenance/clear', {method:'POST', body:JSON.stringify({tasks, config})});
+    if (r.ok){
+      $('clrHint').textContent = '已清除（' + what + '）' + new Date().toLocaleTimeString();
+      toast('已清除：' + what, 'ok');
+      if (config) loadConfig();
+      if (tasks) loadNewTasks(false);
+    } else toast((r.errors||[r.error]).join('；'), 'err');
+  } catch (e) { toast('清除失败：' + e.message, 'err'); }
+}
+
+// ============ 账号矩阵（站点凭据） ============
+// 契约：GET /api/accounts → {ok,accounts:[{id,name,site,cookies,enabled,lastUsedAt,createdAt,...}]}
+//       POST /api/accounts {name,site,cookies}；PATCH /api/accounts/:id（部分更新，布尔 enabled 直接提交）；
+//       DELETE /api/accounts/:id；POST /api/accounts/feishu-login → {ok,cookieCount,account} | {ok:false,error}
+// F-01：GET 响应 cookies 恒为脱敏 MASK（后端无明文回读接口）。T25-② 起 UI 层完全不展示 Cookie 字段
+// （脱敏掩码也不再渲染），仅呈现健康度（errorScore 分值 + retired 徽章）——健康度字段由账号健康度
+// 接口合入后随同一脱敏口径返回，未返回时显示「—」。
+const accCache = {};        // accountId → 最新账号对象（供编辑回填基础信息）
+let editingAccId = null;    // 非空表示表单处于「编辑」态
+const ACC_COOKIE_PH_NEW = '粘贴该站点的登录态 Cookie（多行或分号分隔均可）';
+const ACC_COOKIE_PH_EDIT = '留空则保持现有登录态不变（后端不回显明文）';
+// F-32：飞书登录态徽章回读——打开站点凭据/刷新账号列表时并行请求 /api/auth/feishu-status，
+// 按真实登录态回填徽章（初始写死「未登录」且从不回读的短板）。接口内部需外呼飞书检测，可能较慢，
+// 故不阻塞账号列表渲染：fire-and-forget，失败静默保持现状文案。
+function updateFeishuBadge(r){
+  const el = $('accFeishuStatus');
+  if (!el) return;
+  if (r && r.loggedIn){
+    el.textContent = '✓ 已登录' + (r.source ? `（${r.source}）` : '');
+    el.style.color = 'var(--accent2)';
+  } else {
+    el.textContent = '✗ ' + ((r && r.reason) || '未登录');
+    el.style.color = 'var(--danger)';
+  }
+}
+async function refreshFeishuStatus(){
+  try { updateFeishuBadge(await api('/api/auth/feishu-status')); }
+  catch { /* 接口不可用：保持当前徽章 */ }
+}
+async function loadAccounts(){
+  refreshFeishuStatus(); // 并行回读登录态（不 await）
+  const box = $('accountList');
+  let r;
+  try { r = await api('/api/accounts'); } catch { box.innerHTML = '<span class="muted">账号接口不可用</span>'; return; }
+  if (!r || r.error){ box.innerHTML = '<span class="muted">'+esc((r&&r.error)||'账号接口不可用')+'</span>'; return; }
+  const list = r.accounts || [];
+  Object.keys(accCache).forEach(k=>{ if (!list.some(a=>a.id===k)) delete accCache[k]; });
+  list.forEach(a=>{ accCache[a.id] = a; });
+  if (!list.length){ box.innerHTML = '<span class="muted">暂无账号，可在下方新增或使用「飞书扫码登录」。</span>'; return; }
+  box.innerHTML = list.map(renderAccRow).join('');
+}
+// 动态 id 一律走 data-* + document 级事件委托（同 F-33 模式），不在 onclick 属性内拼接 JS 字符串
+// T25-② 健康度列：retired=true → 「已退役」红徽章；errorScore>0 → 「错误分 N」黄徽章；
+// errorScore=0 → 「健康」绿徽章；字段未返回（后端健康度接口未合入）→ 显示「—」不误报。
+function accHealthCell(a){
+  const errN = Number(a.errorScore);
+  const hasScore = Number.isFinite(errN);
+  const retired = a.retired === true || a.retired === 'true';
+  if (retired) return '<span class="badge b-err" title="该账号连续失败过多，已被引擎退役停用">已退役</span>';
+  if (hasScore && errN > 0) return `<span class="badge b-warn" title="近期请求失败累计计分，分值越高越不健康">错误分 ${errN}</span>`;
+  if (hasScore) return '<span class="badge b-done" title="无失败记录">健康</span>';
+  return '<span class="muted" title="后端暂未返回健康度字段（账号健康度接口合入后显示分值）">—</span>';
+}
+function renderAccRow(a){
+  const id = esc(a.id);
+  return `<div class="u-row" id="accrow-${id}">
+    <span class="acc-name">${esc(a.name||'')}</span>
+    <span class="badge b-gray">${esc(a.site||'')}</span>
+    <span class="grow" style="word-break:break-all"><span class="muted">健康度：</span>${accHealthCell(a)}</span>
+    <label class="switch"><input type="checkbox" ${a.enabled?'checked':''} data-acc-enable="${id}"> 启用</label>
+    <span class="muted">最近使用 ${fmtTime(a.lastUsedAt)}</span>
+    <button class="btn-ghost btn-sm" data-acc-act="edit" data-id="${id}">${ico('edit',14)} 编辑</button>
+    <button class="btn-danger btn-sm" data-acc-act="del" data-id="${id}">${ico('trash',14)} 删除</button>
+  </div>`;
+}
+async function toggleAccEnabled(id, enabled){
+  let r;
+  try { r = await api('/api/accounts/'+id, {method:'PATCH', body:JSON.stringify({enabled})}); }
+  catch (e){ toast('更新失败：'+e.message,'err'); loadAccounts(); return; }
+  if (r && r.ok) toast(enabled?'账号已启用':'账号已停用','ok');
+  else { toast((r&&r.error)||'更新失败','err'); loadAccounts(); }
+}
+function editAccount(id){
+  const a = accCache[id];
+  if (!a){ toast('账号数据缺失，请先刷新列表','warn'); return; }
+  editingAccId = id;
+  $('acc_name').value = a.name || '';
+  $('acc_site').value = a.site || '';
+  // 后端 GET 恒回脱敏 MASK：编辑态 Cookie 框留空 = 不修改（PATCH 缺省 cookies 键即不更新），仅用户主动输入才提交
+  $('acc_cookies').value = '';
+  $('acc_cookies').placeholder = ACC_COOKIE_PH_EDIT;
+  $('acc_enabled').checked = a.enabled !== false;
+  $('accEnabledWrap').style.display = '';
+  $('accFormTitle').textContent = '编辑凭据信息';
+  $('accSubmitBtn').textContent = '保存修改';
+  $('accCancelBtn').style.display = '';
+  $('accFormTitle').scrollIntoView({behavior:'smooth', block:'center'});
+}
+function resetAccountForm(){
+  editingAccId = null;
+  $('acc_name').value = '';
+  $('acc_site').value = '';
+  $('acc_cookies').value = '';
+  $('acc_cookies').placeholder = ACC_COOKIE_PH_NEW;
+  $('acc_enabled').checked = true;
+  $('accEnabledWrap').style.display = 'none';
+  $('accFormTitle').textContent = '登记新凭据';
+  $('accSubmitBtn').textContent = '保存';
+  $('accCancelBtn').style.display = 'none';
+}
+async function submitAccount(){
+  const name = $('acc_name').value.trim();
+  const site = $('acc_site').value.trim();
+  const cookies = $('acc_cookies').value.trim();
+  if (!name){ toast('请填写账号名称','warn'); return; }
+  if (!site){ toast('请填写站点域名（如 feishu.cn）','warn'); return; }
+  // 后端契约 cookies 可空串：新增允许空 Cookie 创建占位账号；编辑仅在用户输入非空时提交 cookies 键
+  let r;
+  try {
+    if (editingAccId){
+      const patch = { name, site, enabled: $('acc_enabled').checked };
+      if (cookies !== '') patch.cookies = cookies;
+      r = await api('/api/accounts/'+editingAccId, {method:'PATCH', body:JSON.stringify(patch)});
+    } else {
+      r = await api('/api/accounts', {method:'POST', body:JSON.stringify({name, site, cookies})});
+    }
+    if (r && r.ok){ toast(editingAccId?'账号已更新':'账号已新增','ok'); resetAccountForm(); loadAccounts(); }
+    else toast((r&&r.error)||'保存失败','err');
+  } catch (e){ toast('保存失败：'+e.message,'err'); }
+}
+async function deleteAccount(id){
+  const a = accCache[id];
+  if (!confirm('确认删除账号「'+((a&&a.name)||id)+'」？')) return;
+  let r;
+  try { r = await api('/api/accounts/'+id, {method:'DELETE'}); }
+  catch (e){ toast('删除失败：'+e.message,'err'); return; }
+  if (r && r.ok){
+    toast('账号已删除','ok');
+    if (editingAccId === id) resetAccountForm();
+    loadAccounts();
+  } else toast((r&&r.error)||'删除失败','err');
+}
+// 飞书扫码登录：弹出浏览器完成登录，成功后写入账号并刷新矩阵
+async function feishuLogin(){
+  const el = $('accFeishuStatus');
+  el.textContent = '正在弹出浏览器…';
+  try {
+    const r = await api('/api/accounts/feishu-login', { method: 'POST', body: '{}' });
+    if (r && r.ok) {
+      el.textContent = `✓ 已登录（${r.cookieCount} 个 cookie）`;
+      el.style.color = 'var(--accent2)';
+      toast(`飞书登录成功，已写入 ${r.cookieCount} 个 cookie`, 'ok');
+      loadAccounts();
+    } else {
+      el.textContent = '✗ ' + ((r && r.error) || '登录失败');
+      el.style.color = 'var(--danger)';
+      toast((r && r.error) || '登录失败', 'err');
+    }
+  } catch (e) {
+    el.textContent = '✗ ' + e.message;
+    el.style.color = 'var(--danger)';
+    toast('飞书登录失败: ' + e.message, 'err');
+  }
+}
+
+// 爬取
+let pollTimer = null;
+async function startCrawl(){
+  const mode = $('mode').value;
+  const target = $('target').value.trim();
+  if (!target){ toast('请输入目标','warn'); return; }
+  const body = mode==='url' ? {url:target, noImages:$('noImages').checked} : {keyword:target, noImages:$('noImages').checked};
+  const r = await api('/api/crawl', {method:'POST', body:JSON.stringify(body)});
+  if (r.error){ toast(r.error,'err'); return; }
+  // F-36：撞键（同 URL/关键词存在未终态任务）时后端返回 skipped:1 且目标被记 skipped——
+  // 明确提示，不再一律 toast「任务已启动」误导用户以为爬取成功
+  if (r.skipped) toast('目标撞键已跳过（存在未终态同键任务），本次未实际执行','warn');
+  else toast('任务已启动');
+  pollJob(r.jobId);
+}
+// F-28 前端侧：单任务实时日志改走 /api/tasks/:id/events 游标轮询（afterSeq 语义，与任务流水同机制）。
+// 旧 /api/jobs/:id 返回「最近 2000 条」滑窗，事件超限后数组长度恒 2000、lastLen 增量游标失效 → 日志冻结；
+// 事件路由返回 {seq, events, status}（seq 为任务级最大事件号，status 为 DB 原值状态）。
+async function pollJob(id){
+  if (pollTimer) clearInterval(pollTimer);
+  $('log').innerHTML = ''; // 单任务重复提交：清空上一任务日志与游标，避免多任务日志混排
+  $('jobStatus').style.display='inline-block';
+  $('jobStatus').textContent='运行中';
+  $('jobStatus').className='badge b-run';
+  let lastSeq = 0, errStreak = 0;
+  pollTimer = setInterval(async ()=>{
+    let r;
+    try { r = await api(`/api/tasks/${id}/events?afterSeq=${lastSeq}&limit=500`); }
+    catch { return; } // 网络抖动静默重试
+    if (!r || r.error || r.ok === false){
+      // 接口报错（如任务被维护清除后 404 → {error}）：连续 5 次即停轮询，防止永不终止的空转
+      if (++errStreak >= 5){
+        clearInterval(pollTimer); pollTimer = null;
+        $('jobStatus').textContent = '已失联';
+        $('jobStatus').className = 'badge b-gray';
+      }
+      return;
+    }
+    errStreak = 0;
+    const logEl = $('log');
+    const events = r.events || [];
+    for (const e of events){
+      const div = document.createElement('div');
+      div.className = e.level || 'info';
+      const t = e.ts ? new Date(e.ts).toLocaleTimeString('zh-CN',{hour12:false}) : '';
+      div.textContent = (t?`[${t}] `:'') + (e.msg||'') + (e.data && e.data.i!==undefined ? ` [${e.data.i}/${e.data.n}]` : '');
+      logEl.appendChild(div);
+    }
+    while (logEl.children.length > 2000) logEl.removeChild(logEl.firstChild);
+    if (events.length){ lastSeq = events[events.length-1].seq ?? lastSeq; logEl.scrollTop = logEl.scrollHeight; }
+    if (r.status && r.status!=='queued' && r.status!=='running'){
+      clearInterval(pollTimer); pollTimer=null;
+      const [word, cls] = statusWord(r.status); // 终态文案与徽章复用状态词表（interrupted/canceled 不再一律显示「失败」）
+      const done = cls === 'b-done';
+      $('jobStatus').textContent = word;
+      $('jobStatus').className = 'badge '+cls;
+      toast(done?'爬取完成':'爬取'+word, done?'ok':'err');
+      loadNewTasks(true); // 单任务结束后刷新任务流水列表（保住已展开抽屉）
+    }
+  }, 800);
+}
+
+// 产物共享工具：时间/体积格式化、状态词表（任务流水复用）
+function fmtTime(ts){ if(!ts) return '-'; const d=new Date(ts); return d.toLocaleString('zh-CN',{hour12:false}); }
+function fmtKB(b){ b=Number(b)||0; if(!b) return '0 KB'; if(b<1024) return b+' B'; return (b/1024).toFixed(1)+' KB'; }
+// 状态词表（唯一来源）：statusBadge 与 pollJob 终态文案共用，避免两套词表漂移。
+// 旧词表（done/error/running）行为不变，新增 DB 原值词（interrupted 黄/canceled、skipped 灰/queued、pending 待执行）。
+const STATUS_WORD = {
+  done:['已完成','b-done'], completed:['已完成','b-done'],
+  failed:['失败','b-err'], error:['失败','b-err'],
+  interrupted:['已中断','b-warn'], canceled:['已取消','b-gray'],
+  skipped:['已跳过','b-gray'], queued:['待执行','b-pending'], pending:['待执行','b-pending'],
+};
+function statusWord(s){ return STATUS_WORD[s] || ['运行中','b-run']; }
+function statusBadge(s){
+  const [w, c] = statusWord(s);
+  return `<span class="badge ${c}">${w}</span>`;
+}
+function downloadTask(id, directUrl){
+  // 优先用带 downloadToken 的直链（浏览器原生下载，支持大文件流式），回退到 fetch+blob
+  if (directUrl){
+    const a = document.createElement('a');
+    a.href = directUrl; a.download = ''; document.body.appendChild(a); a.click(); a.remove();
+    toast('打包下载已开始','ok');
+    return;
+  }
+  // 回退：用 fetch + blob 携带登录 token；先校验响应可用性，避免把 4xx/5xx 错误体存成损坏压缩包
+  fetch('/api/tasks/'+id+'/download', { headers: { 'Authorization': 'Bearer '+token } })
+    .then(async r=>{
+      if (!r.ok){
+        const j = await r.json().catch(()=>null);
+        throw new Error((j && j.error) || ('HTTP '+r.status));
+      }
+      const ct = r.headers.get('content-type') || '';
+      if (!ct.includes('gzip')) throw new Error('响应不是打包文件（'+ct+'）');
+      return r.blob();
+    })
+    .then(blob=>{
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url; link.download = id+'.tar.gz';
+      document.body.appendChild(link); link.click(); link.remove();
+      URL.revokeObjectURL(url);
+      toast('打包下载已开始','ok');
+    })
+    .catch(e=>toast('下载失败：'+((e && e.message) || '网络异常'),'err'));
+}
+function copyDlLink(url){
+  // 非安全上下文（如经局域网 IP 的 http 访问）下 navigator.clipboard 为 undefined，直接走 prompt 回退
+  const clip = navigator.clipboard;
+  if (clip && typeof clip.writeText === 'function'){
+    clip.writeText(url).then(()=>toast('下载链接已复制','ok')).catch(()=>{
+      // 回退：prompt 显示链接供手动复制
+      window.prompt('下载链接（Ctrl+C 复制）：', url);
+    });
+  } else {
+    window.prompt('下载链接（Ctrl+C 复制）：', url);
+  }
+}
+
+// ============ 任务流水 ============
+const TK_LIMIT = 20;
+let tkPageNo = 1, tkTotal = 0, tkStatusF = '', draftSeq = 0;
+let tkPageEmpty = false; // F-27：上一页是否为空——服务端未提供 total 时的翻页上界（防「下一页」无限翻到空页）
+const openTasks = new Set();    // 展开中的任务详情抽屉
+const detailCache = {};         // taskId → GET /api/tasks/:id 响应
+const logCache = {};            // taskId → {events:[],lastSeq,timer}（增量游标，替代旧 lastLen 按长度）
+const dlUrls = {};              // taskId → 直链（下载/复制按钮经 data-* 委托按 id 查表，不把 URL 拼进 HTML）
+
+function typeLabel(t){
+  if (t==='url') return ico('link')+' URL';
+  if (t==='keyword') return ico('bot')+' 关键词';
+  if (t==='mixed') return ico('shuffle')+' 混合';
+  return esc(t||'—');
+}
+// 数值字段一律 Number() 归一后再插值（来源为引擎计数器，防御性归一，不含用户数据）
+function progressText(t){
+  const p = t.progress || {};
+  const n = v => { const x = Number(v); return Number.isFinite(x) ? x : 0; };
+  if (p.total !== undefined && p.total !== null){
+    const bits = [`共 ${n(p.total)}`];
+    if (p.running) bits.push(`${ico('run')} ${n(p.running)}`);
+    bits.push(`${ico('check')} ${n(p.done)}`, `${ico('alert')} ${n(p.failed)}`, `${ico('skip')} ${n(p.skipped)}`);
+    return bits.join(' · ');
+  }
+  const s = t.summary;
+  if (s && s.chapters !== undefined){
+    return `${ico('file')} ${n(s.chapters)} 章节 · ${ico('package')} ${n(s.files)} 文件 · ${fmtKB(s.bytes)}` + (s.failures?` · ${ico('alert')} ${n(s.failures)} 失败`:'');
+  }
+  return '—';
+}
+// F-11：progressText 返回内嵌 ico() SVG 的 HTML（仅含归一化数字与图标，不含用户数据），
+// 必须按 HTML 插入（innerHTML）才能渲染图标——esc()/textContent 会把 SVG 源码当文本显示
+// 行内操作按钮统一 data-act + 事件委托（消除 onclick 字符串拼接）
+function headerActions(t){
+  const st = t.dbStatus || t.status;
+  const id = esc(t.id);
+  return (st==='interrupted' ? `<button class="btn-success btn-sm" data-act="resume" data-id="${id}" title="继续执行">${ico('play',14)} 继续</button>` : '')
+    + `<button class="btn-ghost btn-sm" data-act="download" data-id="${id}" title="打包下载">${ico('download',14)}</button>`
+    + (dlUrls[t.id] ? `<button class="btn-ghost btn-sm" data-act="copydl" data-id="${id}" title="复制直链">${ico('link',14)}</button>` : '');
+}
+function renderNewTaskRow(t){
+  const st = t.dbStatus || t.status;
+  const id = esc(t.id);
+  if (t.downloadToken) dlUrls[t.id] = `${location.origin}/api/tasks/${t.id}/download?token=${t.downloadToken}`;
+  const name = t.name || t.target || t.id;
+  return `
+  <div class="ntask${st==='interrupted'?' ntask-warn':''}" data-id="${id}">
+    <div class="task-head" role="button" tabindex="0" aria-expanded="false">
+      <span class="task-arrow">${ico('chev-r',16)}</span>
+      <div class="grow">
+        <div class="task-target">${esc(name)}</div>
+        <div class="task-meta"><span id="nbadge-${id}">${statusBadge(st)}</span> · ${typeLabel(t.type)} · 开始 ${fmtTime(t.startedAt)}${t.finishedAt?' · 结束 '+fmtTime(t.finishedAt):''}</div>
+        <div class="task-stats" style="margin-top:4px">
+          <span id="nprog-${id}">${progressText(t)}</span>
+          <span id="nerr-${id}">${t.error?`<span style="color:var(--danger)">错误: ${esc(t.error)}</span>`:''}</span>
+        </div>
+      </div>
+      <div class="flex" style="gap:6px" id="nhact-${id}">${headerActions(t)}</div>
+    </div>
+    <div class="task-body" id="nbody-${id}">
+      <div id="nactions-${id}" class="flex" style="gap:8px;margin:12px 0 0;flex-wrap:wrap"></div>
+      <h3>采集目标明细 <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">（逐目标状态徽章 + 校验结果与补抓计划）</span></h3>
+      <div class="file-tree" id="ntargets-${id}"><span class="muted">加载中…</span></div>
+      <h3>归档产物文件 <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">（tar.gz 打包下载 · 展开抽屉时懒加载）</span></h3>
+      <div class="flex" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <button class="btn-success btn-sm" data-act="download" data-id="${id}">${ico('download',14)} 打包下载</button>
+        <button class="btn-ghost btn-sm" data-act="copydl" data-id="${id}">${ico('link',14)} 复制直链</button>
+      </div>
+      <div class="file-tree" id="ntree-${id}"><span class="muted">加载中…</span></div>
+      <h3>发布到 WordPress <span class="muted" style="font-size:11px;text-transform:none;letter-spacing:0">（章节 Markdown → 博客文章 · 图片自动上传 MinIO 图床）</span></h3>
+      <div class="flex" style="gap:8px;flex-wrap:wrap;margin-bottom:8px">
+        <select id="npubm-${id}" style="width:auto">
+          <option value="chapter">逐章节发文</option>
+          <option value="single">每站点合并一篇</option>
+        </select>
+        <select id="npubs-${id}" style="width:auto">
+          <option value="draft">建为草稿</option>
+          <option value="publish">直接发布</option>
+          <option value="private">私密</option>
+          <option value="pending">待审</option>
+        </select>
+        <label class="switch" style="margin:0"><input type="checkbox" id="npubi-${id}"> 含栏目目录</label>
+        <button class="btn-primary btn-sm" data-publish-task="${id}">${ico('send',14)} 发布</button>
+        <button class="btn-ghost btn-sm" data-drypub-task="${id}">${ico('eye',14)} 试运行</button>
+      </div>
+      <div id="npub-${id}" class="hint" style="margin:0 0 8px"></div>
+      <h3>执行日志 <span id="nlogst-${id}" class="muted" style="font-size:11px;text-transform:none;letter-spacing:0"></span></h3>
+      <div class="log" id="nlog-${id}" style="max-height:260px"></div>
+    </div>
+  </div>`;
+}
+function updateNewTaskRow(t){
+  const id = t.id;
+  const bar = document.querySelector(`.ntask[data-id="${id}"]`);
+  if (!bar) return;
+  const st = t.dbStatus || t.status;
+  if (t.downloadToken) dlUrls[id] = `${location.origin}/api/tasks/${t.id}/download?token=${t.downloadToken}`;
+  const b = $('nbadge-'+id); if (b) b.innerHTML = statusBadge(st);
+  const p = $('nprog-'+id); if (p) p.innerHTML = progressText(t); // F-11：按 HTML 插入以渲染 ico() 图标（输出不含用户数据）
+  const e = $('nerr-'+id); if (e) e.innerHTML = t.error?`<span style="color:var(--danger)">错误: ${esc(t.error)}</span>`:'';
+  const h = $('nhact-'+id); if (h) h.innerHTML = headerActions(t);
+  bar.classList.toggle('ntask-warn', st==='interrupted');
+}
+async function loadNewTasks(preserve){
+  const q = new URLSearchParams({limit:String(TK_LIMIT), offset:String((tkPageNo-1)*TK_LIMIT)});
+  if (tkStatusF) q.set('status', tkStatusF);
+  let r;
+  try { r = await api('/api/tasks?'+q.toString()); } catch { return; }
+  if (!r || r.error){ $('newTaskList').innerHTML = '<span class="muted">'+esc((r&&r.error)||'任务接口不可用')+'</span>'; return; }
+  if (r.dir) $('outDir').textContent = r.dir;
+  const tasks = r.tasks || [];
+  tkTotal = Number(r.total) || 0; // F-27 前端侧：服务端补 total 后即为翻页上界（additive，未提供时为 0）
+  tkPageEmpty = tasks.length === 0;
+  renderNewTasks(tasks, preserve);
+  updatePageInfo(tasks.length);
+}
+function renderNewTasks(tasks, preserve){
+  const box = $('newTaskList');
+  if (preserve){
+    // 原位更新：id 序列未变时只增量刷徽章/进度/操作按钮；文件树与日志 DOM 不重建（用户滚动位置不被重置）
+    const cur = [...box.querySelectorAll('.ntask')].map(el=>el.dataset.id);
+    const next = tasks.map(t=>t.id);
+    const same = cur.length===next.length && cur.every((v,i)=>v===next[i]);
+    if (same){
+      tasks.forEach(updateNewTaskRow);
+      // 已展开且刚转入执行态的抽屉：补启日志轮询（appendLogLine 只增量追加，不重置 DOM）
+      for (const t of tasks){
+        if (!openTasks.has(t.id)) continue;
+        const st = t.dbStatus || t.status;
+        const c = logCache[t.id];
+        if ((st==='queued' || st==='running') && (!c || !c.timer)) pollTaskEvents(t.id);
+      }
+      return;
+    }
+  }
+  stopAllTaskEvents();
+  const reopen = [...openTasks]; // 先拷贝再 clear：恢复循环读拷贝集合（原实现 clear 后遍历同一 Set 恒为空，抽屉永远无法恢复）
+  openTasks.clear();
+  if (!tasks.length){ box.innerHTML = '<span class="muted">暂无任务</span>'; return; }
+  box.innerHTML = tasks.map(renderNewTaskRow).join('');
+  // 重建后按拷贝集合恢复展开态（日志从 logCache 重放，不丢内容）；并清理已不在本页的展开态
+  reopen.forEach(id=>reopenTask(id));
+  const ids = new Set(tasks.map(t=>t.id));
+  reopen.filter(id=>!ids.has(id)).forEach(id=>openTasks.delete(id));
+}
+function updatePageInfo(count){
+  $('tkPageInfo').textContent = `第 ${tkPageNo} 页 · 本页 ${count} 条` + (tkTotal?` · 共 ${tkTotal} 条`:'');
+}
+function tkFilterChange(){ tkPageNo = 1; tkStatusF = $('tkFilter').value; loadNewTasks(false); }
+// F-27 前端侧：翻页有界——服务端返回 total 时按 total 封顶；未返回时以「上一页为空」封顶（不再无限翻到空页）
+function tkPage(d){
+  const np = tkPageNo + d;
+  if (np < 1) return;
+  if (d > 0){
+    if (tkTotal && (np - 1) * TK_LIMIT >= tkTotal) return;
+    if (!tkTotal && tkPageEmpty) return;
+  }
+  tkPageNo = np; loadNewTasks(false);
+}
+async function toggleNewTask(id){
+  const bar = document.querySelector(`.ntask[data-id="${id}"]`);
+  if (!bar) return;
+  const open = bar.classList.toggle('open');
+  const head = bar.querySelector('.task-head');
+  if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open){ openTasks.add(id); await renderTaskDetail(id); }
+  else { openTasks.delete(id); stopTaskEvents(id); }
+}
+async function reopenTask(id){
+  const bar = document.querySelector(`.ntask[data-id="${id}"]`);
+  if (!bar) return;
+  bar.classList.add('open'); openTasks.add(id);
+  const head = bar.querySelector('.task-head');
+  if (head) head.setAttribute('aria-expanded', 'true');
+  await renderTaskDetail(id);
+}
+function renderFileLine(f){
+  const icon = f.type==='dir'?ico('folder',14):ico('file',14);
+  const size = f.type==='file'?` <span class="muted">(${((Number(f.size)||0)/1024).toFixed(1)} KB)</span>`:'';
+  return `<div class="${f.type==='dir'?'dir':'file'}">${icon} ${esc(f.name)}${size}</div>`;
+}
+// F-31 前端侧：产物目录入口（消费 GET /api/output 的 ?path= 下钻）——目录行可点进子目录，含返回上一级
+let outTreePath = '';
+function renderOutputRow(f){
+  const icon = f.type==='dir'?ico('folder',14):ico('file',14);
+  const size = f.type==='file'?` <span class="muted">(${((Number(f.size)||0)/1024).toFixed(1)} KB)</span>`:'';
+  if (f.type==='dir') return `<div class="dir dir-link" data-out-path="${esc(f.name)}" role="button" tabindex="0">${icon} ${esc(f.name)}${size}</div>`;
+  return `<div class="file">${icon} ${esc(f.name)}${size}</div>`;
+}
+function toggleOutputTree(){
+  const box = $('outTreeBox');
+  const show = box.style.display === 'none';
+  box.style.display = show ? '' : 'none';
+  if (show){ outTreePath = ''; loadOutputTree(); }
+}
+async function loadOutputTree(){
+  const el = $('outTree');
+  const q = outTreePath ? '?path=' + encodeURIComponent(outTreePath) : '';
+  let r;
+  try { r = await api('/api/output'+q); } catch { el.innerHTML = '<span class="muted">产物接口不可用</span>'; return; }
+  if (!r || r.error){ el.innerHTML = '<span class="muted">'+esc((r&&r.error)||'产物接口不可用')+'</span>'; return; }
+  if (r.dir){
+    $('outDir').textContent = r.dir;
+    $('outTreeDir').textContent = '（当前：' + (outTreePath || r.dir) + '）';
+  }
+  const files = r.files || [];
+  const back = outTreePath
+    ? `<div class="dir dir-link" data-out-up="1" role="button" tabindex="0">${ico('chev-r',14)} 返回上一级（${esc(outTreePath.split('/').slice(0,-1).join('/') || '根目录')}）</div>`
+    : '';
+  el.innerHTML = back + (files.length ? files.map(renderOutputRow).join('') : '<span class="muted">该目录为空</span>');
+}
+function renderTargetRow(taskId, g){
+  const ig = g.integrity || {};
+  const reasons = ig.reasons && ig.reasons.length ? '（'+esc([].concat(ig.reasons).join('；'))+'）' : '';
+  const igTxt = ig.passed===true ? `<span style="color:var(--accent2)">${ico('check',14)} 校验通过</span>`
+    : ig.passed===false ? `<span style="color:var(--danger)">${ico('x',14)} 校验未通过</span>${reasons}`
+    : '<span class="muted">未校验</span>';
+  let plan = '';
+  if (ig.plan){
+    plan = ig.plan.forceAll ? `<span class="muted">${ico('refresh',14)} 补抓计划：整目标重抓</span>`
+      : `<span class="muted">${ico('refresh',14)} 补抓计划：${Number((ig.plan.urls||[]).length)||0} 个 URL${ig.plan.reason?('（'+esc(ig.plan.reason)+'）'):''}</span>`;
+  }
+  // F-33：重抓按钮仅对有 DB 行的可补抓目标渲染——
+  // ① 合成 skipped 条目（撞键/非法目标，无 DB 行 id=null）无产物可补抓，点击必然 404；
+  // ② skipped 且反查不到 conflictTaskId（无未终态撞键实例可解除）同样不可经重抓恢复
+  const canRefetch = !!g.id && !(g.status === 'skipped' && !g.conflictTaskId);
+  return `<div class="tgt-row">
+    <span class="muted">${g.seq==null?'—':'#'+esc(g.seq)}</span>
+    <span>${typeLabel(g.type)}</span>
+    <span class="task-target" style="font-weight:500;font-size:13px">${esc(g.target)}</span>
+    ${statusBadge(g.status)}
+    ${g.channel?`<span class="badge b-gray">${esc(g.channel)}${g.strategy?('/'+esc(g.strategy)):''}</span>`:''}
+    <span class="muted">第 ${Number(g.attempt ?? 0) || 0} 次尝试</span>
+    ${igTxt} ${plan}
+    ${g.error?`<span style="color:var(--danger)">${ico('x',14)} ${esc(g.error)}</span>`:''}
+    ${canRefetch?`<button class="btn-ghost btn-sm" style="margin-left:auto" data-refetch-task="${esc(taskId)}" data-refetch-target="${esc(g.id)}">${ico('refresh',14)} 重抓</button>`:''}
+  </div>`;
+}
+// F-33 前端侧：全部动态 id 交互统一走 data-* + 事件委托（容器级一次性绑定，动态重渲染无需重绑）——
+// 消除 onclick 字符串拼接：即使任务/目标/账号 id 含引号等字符也不会溢出到 JS 字面量。
+// 委托优先级：行内操作按钮 > 产物目录行 > 抽屉开合（.task-head 无自身 onclick，开合也走此处，天然互斥）。
+document.addEventListener('click', e=>{
+  const refetch = e.target.closest('[data-refetch-task]');
+  if (refetch){ refetchTarget(refetch.dataset.refetchTask, refetch.dataset.refetchTarget); return; }
+  const pub = e.target.closest('[data-publish-task]');
+  if (pub){ publishTaskToWp(pub.dataset.publishTask, false); return; }
+  const dry = e.target.closest('[data-drypub-task]');
+  if (dry){ publishTaskToWp(dry.dataset.drypubTask, true); return; }
+  const act = e.target.closest('[data-act]');
+  if (act){
+    const id = act.dataset.id;
+    if (act.dataset.act === 'resume') resumeTask(id);
+    else if (act.dataset.act === 'pause') pauseTask(id);
+    else if (act.dataset.act === 'cancel') cancelTask(id);
+    else if (act.dataset.act === 'download') downloadNewTask(id);
+    else if (act.dataset.act === 'copydl') copyTaskDlLink(id);
+    return;
+  }
+  const accBtn = e.target.closest('[data-acc-act]');
+  if (accBtn){
+    if (accBtn.dataset.accAct === 'edit') editAccount(accBtn.dataset.id);
+    else deleteAccount(accBtn.dataset.id);
+    return;
+  }
+  const outDirRow = e.target.closest('[data-out-path]');
+  if (outDirRow){ outTreePath = outDirRow.dataset.outPath; loadOutputTree(); return; }
+  const outUp = e.target.closest('[data-out-up]');
+  if (outUp){ outTreePath = outTreePath ? outTreePath.split('/').slice(0, -1).join('/') : ''; loadOutputTree(); return; }
+  const head = e.target.closest('.task-head');
+  if (head){
+    const bar = head.closest('.ntask');
+    if (bar && bar.dataset.id) toggleNewTask(bar.dataset.id);
+  }
+});
+// 凭据行「启用」开关：change 委托（checkbox 无 click 语义依赖）
+document.addEventListener('change', e=>{
+  const cb = e.target.closest('[data-acc-enable]');
+  if (cb) toggleAccEnabled(cb.dataset.accEnable, cb.checked);
+});
+// 键盘可达性：div 型可点元素（抽屉头/产物目录行）响应 Enter/Space；原生 button/input 自带语义不重复处理
+document.addEventListener('keydown', e=>{
+  if (e.key !== 'Enter' && e.key !== ' ') return;
+  const t = e.target;
+  if (!t || !t.closest) return;
+  if (/^(button|input|select|textarea|a)$/i.test(t.tagName)) return;
+  const head = t.closest('.task-head');
+  if (head){
+    e.preventDefault();
+    const bar = head.closest('.ntask');
+    if (bar && bar.dataset.id) toggleNewTask(bar.dataset.id);
+    return;
+  }
+  const outRow = t.closest('[data-out-path],[data-out-up]');
+  if (outRow){ e.preventDefault(); outRow.click(); }
+});
+
+// ============ 发布到 WordPress（POST /api/tasks/:id/publish）============
+async function publishTaskToWp(id, dryRun){
+  const box = $('npub-'+id);
+  if (box) box.innerHTML = dryRun ? '试运行中…（不上传图片、不建文章，仅预演）' : '发布中…（逐章节上传图片并创建文章，请勿重复点击）';
+  const body = {
+    merge: ($('npubm-'+id)||{}).value || 'chapter',
+    status: ($('npubs-'+id)||{}).value || 'draft',
+    includeIndex: !!(($('npubi-'+id)||{}).checked),
+    dryRun: !!dryRun,
+  };
+  let r;
+  try {
+    r = await api(`/api/tasks/${id}/publish`, {method:'POST', body:JSON.stringify(body)});
+  } catch (e){ if (box) box.innerHTML = ''; toast('发布请求失败：'+e.message,'err'); return; }
+  if (box) box.innerHTML = renderPublishReport(r);
+  if (r && r.error) toast('发布失败：'+r.error,'err');
+  else if (r && r.dryRun) toast(`试运行完成：${(r.planned||[]).length} 篇待发布`,'ok');
+  else if (r) toast(`发布完成：${(r.posts||[]).length} 篇成功 / ${Number(r.failures)||0} 篇失败`,'ok');
+}
+function renderPublishReport(r){
+  if (!r || r.error) return '<span style="color:var(--danger)">'+esc((r&&r.error)||'发布失败')+'</span>';
+  if (r.dryRun){
+    const imgs = r.images || {};
+    return `<b>试运行</b>：将创建 <b>${(r.planned||[]).length}</b> 篇（模式=${r.merge==='single'?'站点合并':'逐章节'}，状态=${esc(r.status)}），待上传图片 <b>${Number(imgs.planned ?? 0) || 0}</b> 张` + (imgs.failed?`，图片问题 ${Number(imgs.failed)||0} 项`:'');
+  }
+  // p.link 来自 WP REST 响应：仅放行 http(s) scheme（HTML 转义拦不住 javascript: 伪协议），否则降级为纯文本
+  const rows = (r.posts||[]).map(p=>{
+    const link = String(p.link || '');
+    const safe = /^https?:\/\//i.test(link);
+    return `<div>${ico('check',14)} ${safe?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(p.title)}</a>`:`<span>${esc(p.title)}</span>`} <span class="badge b-done">${esc(p.status)}</span></div>`;
+  }).join('');
+  const errs = (r.errors||[]).map(x=>`<div style="color:var(--danger)">${ico('x',14)} ${esc(x.title)}：${esc(x.error)}</div>`).join('');
+  const im = r.images||{};
+  return `<b>发布结果</b>（${r.merge==='single'?'站点合并':'逐章节'} · 状态=${esc(r.status)} · 耗时 ${((Number(r.durationMs)||0)/1000).toFixed(1)}s）`
+    + `：文章 <b>${(r.posts||[]).length}</b> 篇${r.failures?` · 失败 <b>${Number(r.failures)||0}</b> 篇`:''}`
+    + `；图片 上传 ${Number(im.uploaded ?? 0) || 0} + 复用 ${Number(im.reused ?? 0) || 0}${im.failed?` · 失败 ${Number(im.failed)||0} 张`:''}`
+    + (rows?`<div style="margin-top:6px">${rows}</div>`:'')
+    + (errs?`<div style="margin-top:6px">${errs}</div>`:'')
+    + ((im.failures||[]).slice(0,5).map(f=>`<div class="muted">${ico('img',14)} ${esc(f.ref)}：${esc(f.error)}</div>`).join(''));
+}
+async function testWp(){
+  const out = $('wpTestOut'), btn = $('btnTestWp');
+  out.textContent = '测试中…'; btn.disabled = true;
+  try {
+    // 先保存（用户可能刚改完密钥没点保存）；保存失败则中止测试，避免拿着旧存量配置测试造成误读
+    const saved = await saveConfig(true); // 静默保存：结果只呈现在测试输出位，不与「配置已保存」toast 混杂
+    if (!saved){ out.textContent = '✗ 配置保存失败，已中止连接测试（请修正表单后重试）'; return; }
+    const r = await api('/api/publish/test-wp', {method:'POST', body:'{}'});
+    out.textContent = r.ok ? `✓ 连接成功（${r.user}${(r.roles||[]).length?' · '+r.roles.join('/'):''}）` : '✗ '+(r.error||'失败');
+  } catch (e){ out.textContent = '✗ ' + e.message; }
+  btn.disabled = false;
+}
+async function testMinio(){
+  const out = $('minioTestOut'), btn = $('btnTestMinio');
+  out.textContent = '测试中…'; btn.disabled = true;
+  try {
+    const saved = await saveConfig(true);
+    if (!saved){ out.textContent = '✗ 配置保存失败，已中止连接测试（请修正表单后重试）'; return; }
+    const r = await api('/api/publish/test-minio', {method:'POST', body:'{}'});
+    out.textContent = r.ok ? `✓ 连接成功（${r.bucket} @ ${r.endpoint}）` : '✗ '+(r.error||'失败');
+  } catch (e){ out.textContent = '✗ ' + e.message; }
+  btn.disabled = false;
+}
+async function renderTaskDetail(id){
+  const box = $('ntargets-'+id), act = $('nactions-'+id), tree = $('ntree-'+id), logEl = $('nlog-'+id);
+  if (!box) return;
+  let d;
+  try { d = await api('/api/tasks/'+id); } catch { box.innerHTML = '<span class="muted">加载失败</span>'; return; }
+  detailCache[id] = d;
+  const meta = d.meta || {};
+  const st = meta.dbStatus || meta.status;
+  const active = st==='queued' || st==='running';
+  // 操作按钮：续跑（interrupted/failed/canceled/completed 均可）/暂停（queued/running）/取消（queued/running）——data-act 委托
+  act.innerHTML =
+    (!active ? `<button class="btn-success btn-sm" data-act="resume" data-id="${esc(id)}">${ico('refresh',14)} 续跑（已完成目标自动跳过）</button>` : '')
+    + (active ? `<button class="btn-warn btn-sm" data-act="pause" data-id="${esc(id)}">${ico('stop',14)} 暂停</button>` : '')
+    + (active ? `<button class="btn-danger btn-sm" data-act="cancel" data-id="${esc(id)}">${ico('stop',14)} 取消任务</button>` : '');
+  // 补抓/续跑提示
+  const hint = d.resumeHint ? (typeof d.resumeHint==='string' ? d.resumeHint : JSON.stringify(d.resumeHint)) : '';
+  // 目标状态行
+  const targets = d.targets || [];
+  box.innerHTML = (hint?`<div class="hint" style="margin:4px 0">${ico('bulb',14)} ${esc(hint)}</div>`:'')
+    + (targets.length
+        ? targets.map(g=>renderTargetRow(id, g)).join('')
+        : (meta.target ? `<span class="muted">目标：${esc(meta.target)}</span>` : '<span class="muted">后端未返回目标明细</span>'));
+  // 文件清单
+  const files = d.files || [];
+  tree.innerHTML = files.length ? files.map(renderFileLine).join('') : '<span class="muted">无文件</span>';
+  // 日志：重建缓存内容 + 按需轮询
+  const c = logCache[id] || (logCache[id] = {events:[], lastSeq:0, timer:null});
+  logEl.innerHTML = '';
+  c.events.slice(-400).forEach(e=>appendLogLine(id, e));
+  logEl.scrollTop = logEl.scrollHeight;
+  if (active) pollTaskEvents(id);
+  else if (!c.events.length) loadEventsOnce(id);
+}
+// 目标级补抓（refetch）：有补抓计划按 urls 精确补抓，否则整目标重抓
+async function refetchTarget(taskId, tid){
+  const d = detailCache[taskId];
+  const g = ((d && d.targets) || []).find(x=>x.id===tid);
+  const plan = g && g.integrity && g.integrity.plan;
+  const body = plan && Array.isArray(plan.urls) && plan.urls.length
+    ? {urls: plan.urls, reason: plan.reason || '完整性校验未通过，按补抓计划重抓'}
+    : {all: true, reason: '管理后台手动触发整目标重抓'};
+  if (body.all && !confirm('未找到精确补抓清单，将整目标强制重抓（产物按原编号覆盖），确认？')) return;
+  const r = await api(`/api/tasks/${taskId}/targets/${tid}/refetch`, {method:'POST', body:JSON.stringify(body)});
+  if (r && r.ok){ toast('已加入重抓队列','ok'); renderTaskDetail(taskId); loadNewTasks(true); }
+  else toast((r && r.error) || '重抓失败','err');
+}
+async function resumeTask(id){
+  const r = await api(`/api/tasks/${id}/resume`, {method:'POST', body:'{}'});
+  if (r && r.ok){ toast(`已恢复：可续跑 ${r.resumable ?? '?'} 个目标`,'ok'); loadNewTasks(true); }
+  else toast((r && r.error) || '续跑失败','err');
+}
+// 暂停（POST /api/tasks/:id/pause → {ok,deferred}）：引擎 C-2 冻结登记的目标数即 deferred 口径
+async function pauseTask(id){
+  const r = await api(`/api/tasks/${id}/pause`, {method:'POST', body:'{}'});
+  if (r && r.ok){ toast(`已暂停：冻结 ${Number(r.deferred) || 0} 个目标`,'ok'); loadNewTasks(true); }
+  else toast((r && r.error) || '暂停失败','err');
+}
+async function cancelTask(id){
+  if (!confirm('确认取消该任务？未完成目标将停止执行。')) return;
+  const r = await api(`/api/tasks/${id}/cancel`, {method:'POST', body:'{}'});
+  if (r && r.ok){ toast('已请求取消','ok'); loadNewTasks(true); }
+  else toast((r && r.error) || '取消失败','err');
+}
+function downloadNewTask(id){ downloadTask(id, dlUrls[id] || null); }
+function copyTaskDlLink(id){
+  const u = dlUrls[id];
+  if (!u){ toast('暂无直链：任务尚未生成下载令牌','warn'); return; }
+  copyDlLink(u);
+}
+
+// 事件增量轮询（GET /api/tasks/:id/events?afterSeq= 游标语义）
+function appendLogLine(id, e){
+  const logEl = $('nlog-'+id);
+  if (!logEl) return;
+  const div = document.createElement('div');
+  div.className = e.level || 'info';
+  const t = e.ts ? new Date(e.ts).toLocaleTimeString('zh-CN',{hour12:false}) : '';
+  div.textContent = (t?`[${t}] `:'') + (e.msg||'') + (e.data && e.data.i!==undefined ? ` [${e.data.i}/${e.data.n}]` : '');
+  logEl.appendChild(div);
+  while (logEl.children.length > 800) logEl.removeChild(logEl.firstChild);
+  logEl.scrollTop = logEl.scrollHeight;
+}
+function pollTaskEvents(id){
+  const c = logCache[id] || (logCache[id] = {events:[], lastSeq:0, timer:null});
+  if (c.timer) return;
+  c.errStreak = 0;
+  const tick = async ()=>{
+    try {
+      const r = await api(`/api/tasks/${id}/events?afterSeq=${c.lastSeq}&limit=500`);
+      if (!r || r.error || r.ok === false){
+        // 接口报错（如任务被维护清除后 404 → {error}）：连续 5 次即停轮询，防止永不终止的空转
+        if (++c.errStreak >= 5){
+          stopTaskEvents(id);
+          const el = $('nlogst-'+id);
+          if (el) el.textContent = '轮询已停止（接口持续报错，任务可能已被清除）';
+        }
+        return;
+      }
+      c.errStreak = 0;
+      (r.events || []).forEach(e=>{ c.events.push(e); appendLogLine(id, e); });
+      if (c.events.length > 2000) c.events = c.events.slice(-2000);
+      c.lastSeq = r.seq ?? c.lastSeq;
+      const el = $('nlogst-'+id);
+      if (el) el.textContent = `轮询中 · 已收 ${c.events.length} 条`;
+      if (r.status && r.status!=='queued' && r.status!=='running'){
+        stopTaskEvents(id);
+        if (el) el.textContent = `已结束（${c.events.length} 条）`;
+        loadNewTasks(true); // 终态后刷新列表徽章
+      }
+    } catch { /* 网络抖动静默重试 */ }
+  };
+  tick();
+  c.timer = setInterval(tick, 1500);
+}
+function stopTaskEvents(id){
+  const c = logCache[id];
+  if (c && c.timer){ clearInterval(c.timer); c.timer = null; }
+}
+function stopAllTaskEvents(){
+  Object.values(logCache).forEach(c=>{ if (c.timer){ clearInterval(c.timer); c.timer = null; } });
+}
+async function loadEventsOnce(id){
+  const c = logCache[id] || (logCache[id] = {events:[], lastSeq:0, timer:null});
+  try {
+    const r = await api(`/api/tasks/${id}/events?afterSeq=${c.lastSeq}&limit=500`);
+    if (!r || r.error){
+      const el = $('nlogst-'+id);
+      if (el) el.textContent = '日志不可用（后端未返回事件）';
+      return;
+    }
+    (r.events || []).forEach(e=>{ c.events.push(e); appendLogLine(id, e); });
+    c.lastSeq = r.seq ?? c.lastSeq;
+    const el = $('nlogst-'+id);
+    if (el) el.textContent = c.events.length ? `已加载 ${c.events.length} 条` : '无日志';
+  } catch {
+    const el = $('nlogst-'+id);
+    if (el) el.textContent = '日志不可用（后端未提供事件接口）';
+  }
+}
+
+// 批量提交：逐行解析目标；混合模式交由后端按 ^https?:// 判型（与 CLI 同判据）
+function parseTargetLines(text, type){
+  const out = [];
+  String(text||'').split(/\r?\n/).forEach(l=>{
+    const s = l.trim(); if (!s) return;
+    if (type==='url'){ if (/^https?:\/\//i.test(s)) out.push({target:s, type:'url'}); }
+    else if (type==='keyword') out.push({target:s, type:'keyword'});
+    else out.push(s);
+  });
+  return out;
+}
+function collectParams(){
+  const p = {};
+  const numMap = {p_concurrency:'concurrency', p_retries:'retries', p_timeout:'requestTimeoutMs', p_rate:'ratePerMinute', p_batch:'batchSize'};
+  for (const [el, k] of Object.entries(numMap)){
+    if ($(el).value !== ''){ const v = Number($(el).value); if (!Number.isNaN(v)) p[k] = v; }
+  }
+  if ($('p_noImages').checked) p.noImages = true;
+  if ($('p_autoTune').checked) p.autoTune = true; // 后端白名单键（paramsWhitelist PARAM_BOOL），随任务参数透传给引擎消费
+  if ($('p_autoPublish').checked) p.autoPublish = true; // 任务级强制开启自动发布（未勾选=沿用全局 wpAutoPublish）
+  return p;
+}
+async function submitBatchTasks(){
+  const params = collectParams();
+  const jobs = [];
+  if ($('cmMode').value==='batch'){
+    const lines = parseTargetLines($('tkTargets').value, $('tkType').value);
+    const raw = String($('tkTargets').value||'').split(/\r?\n/).map(s=>s.trim()).filter(Boolean);
+    if (raw.length > lines.length) toast(`有 ${raw.length-lines.length} 行在 URL 模式下不合法（需 http(s):// 前缀），已忽略`,'warn');
+    if (!lines.length){ toast('请输入至少一个有效目标','warn'); return; }
+    jobs.push({name:$('tkName').value.trim(), priority:numOr($('tkPriority').value,0), targets:lines});
+  } else {
+    document.querySelectorAll('#tkMultiList .tdraft').forEach(el=>{
+      const d = el.dataset.draft;
+      const lines = parseTargetLines($('td_targets-'+d).value, $('td_type-'+d).value);
+      if (lines.length) jobs.push({name:$('td_name-'+d).value.trim(), priority:numOr($('td_priority-'+d).value,0), targets:lines});
+    });
+    if (!jobs.length){ toast('请至少配置一个包含有效目标的任务','warn'); return; }
+  }
+  $('tkSubmitHint').textContent = '提交中…';
+  let ok = 0; const errs = [];
+  for (const j of jobs){
+    const body = {targets:j.targets, params};
+    if (j.name) body.name = j.name;
+    if (j.priority) body.priority = j.priority;
+    try {
+      const r = await api('/api/tasks', {method:'POST', body:JSON.stringify(body)});
+      if (r && r.taskId) ok++;
+      else errs.push((r && r.error) || '未知错误');
+    } catch (e){ errs.push(e.message); }
+  }
+  $('tkSubmitHint').textContent = '';
+  errs.forEach(e=>toast('提交失败：'+e,'err'));
+  if (ok){
+    toast(`已提交 ${ok} 个任务` + (errs.length?`，${errs.length} 个失败`:''), errs.length?'warn':'ok');
+    tkPageNo = 1;
+    switchTab('tasks'); // 提交成功跳转任务流水查看队列
+  }
+}
+// 统一提交入口：单任务走实时日志流程，批量/多任务走任务队列流程（两套提交逻辑入口合一）
+function submitEntry(){
+  if ($('cmMode').value==='single') startCrawl();
+  else submitBatchTasks();
+}
+function addTaskDraft(){
+  draftSeq++;
+  const d = 'd'+draftSeq;
+  const el = document.createElement('div');
+  el.className = 'tdraft'; el.dataset.draft = d;
+  el.style.cssText = 'padding:12px;margin:10px 0;background:var(--code);border-radius:4px;border:1px solid var(--border)';
+  el.innerHTML = `
+    <div class="row">
+      <div><label style="margin-top:0">任务名（可选）</label><input id="td_name-${d}" placeholder="默认取首个目标"></div>
+      <div><label style="margin-top:0">优先级</label><input id="td_priority-${d}" type="number" value="0"></div>
+    </div>
+    <div class="row">
+      <div>
+        <label>目标类型</label>
+        <select id="td_type-${d}">
+          <option value="mixed">混合（自动识别）</option>
+          <option value="url">URL 列表</option>
+          <option value="keyword">关键词列表</option>
+        </select>
+      </div>
+      <div style="display:flex;align-items:flex-end"><button class="btn-ghost btn-sm" onclick="this.closest('.tdraft').remove()">${ico('x',14)} 移除该任务</button></div>
+    </div>
+    <label>目标集（一行一个）</label>
+    <textarea id="td_targets-${d}" rows="3" placeholder="https://... 或 关键词"></textarea>`;
+  $('tkMultiList').appendChild(el);
+}
+
+// ============ 可折叠卡片（参数中心 + 发布助手共用） ============
+// 展开态存 localStorage，刷新后按上次状态恢复；发布助手用独立键，避免与参数中心互相干扰。
+const CFG_EXPANDED_KEY = 'adc.cfg.expanded';
+const WPA_EXPANDED_KEY = 'adc.wpassist.expanded';
+
+function readExpanded(key){
+  try {
+    const raw = localStorage.getItem(key);
+    if (raw != null){ const arr = JSON.parse(raw); if (Array.isArray(arr)) return new Set(arr); }
+  } catch { /* 坏数据按「全收起」处理，不让单条坏键阻塞页面 */ }
+  return null; // null = 从未存过偏好（与「存过空数组」区分：后者是用户主动全收起的结果）
+}
+function writeExpanded(key, set){
+  try { localStorage.setItem(key, JSON.stringify([...set])); } catch { /* 隐私模式/配额：只丢持久化，不阻断交互 */ }
+}
+function setCardOpen(card, open){
+  card.classList.toggle('open', open);
+  const head = card.querySelector('.cfg-head');
+  if (head) head.setAttribute('aria-expanded', open ? 'true' : 'false');
+  // 收起时把 body 置为 inert：0fr 高度下内部输入框仍能被 Tab 聚焦，造成「焦点进到看不见的地方」
+  const body = card.querySelector('.cfg-body');
+  if (body) body.toggleAttribute('inert', !open);
+}
+const collapseInitedGrids = new WeakSet(); // 页签反复切入会重复调用 init，WeakSet 防重复绑监听（双绑=单击双切换，卡片永远打不开）
+function initCollapseGroup(gridId, storageKey, opts){
+  const grid = $(gridId);
+  if (!grid || collapseInitedGrids.has(grid)) return;
+  collapseInitedGrids.add(grid);
+  const cards = [...grid.querySelectorAll('.cfg-card')];
+  const expanded = readExpanded(storageKey) || new Set();
+  for (const card of cards){
+    const key = card.dataset.cardKey;
+    setCardOpen(card, expanded.has(key));
+    const head = card.querySelector('.cfg-head');
+    if (head) head.addEventListener('click', ()=>{
+      const open = !card.classList.contains('open');
+      setCardOpen(card, open);
+      const cur = readExpanded(storageKey) || new Set();
+      if (open) cur.add(key); else cur.delete(key);
+      writeExpanded(storageKey, cur);
+      // onOpen 钩子：调用方可按卡片 key 挂「首次展开才做的懒加载」（发布助手挂分类读取）
+      if (open && opts && typeof opts.onOpen === 'function') opts.onOpen(key);
+    });
+  }
+  // 发布助手默认展开第一张：仅在「从未存过偏好」时生效（用户主动收起过则尊重其选择，空数组也是选择）
+  if (opts && opts.defaultFirst && readExpanded(storageKey) === null && cards[0]){
+    setCardOpen(cards[0], true);
+    writeExpanded(storageKey, new Set([cards[0].dataset.cardKey]));
+  }
+}
+// 全部展开/收起：同步刷新持久化，避免下一次 load 时与上次点击不一致
+function setAllCfgCards(gridId, storageKey, open){
+  const grid = $(gridId);
+  if (!grid) return;
+  const keys = [];
+  for (const card of grid.querySelectorAll('.cfg-card')){
+    setCardOpen(card, open);
+    keys.push(card.dataset.cardKey);
+  }
+  writeExpanded(storageKey, open ? new Set(keys) : new Set());
+}
+function expandAllCfg(open){ setAllCfgCards('cfgGrid', CFG_EXPANDED_KEY, open); }
+
+// ============ 发布助手（tab-wpassist） ============
+// 契约：/api/wp/publish|posts|media|minio 全部挂在管理员鉴权下，错误统一 {ok:false,error}（AppError 中文文案）
+let wpaPage = 1;              // 当前查询页码
+let wpaEditId = null;         // 已载入待更新文章 ID（null = 新建态）
+const WPA_STATUS_OPTS = ['draft','publish','private','pending'];
+
+// 按钮忙态：存 innerHTML 而不是 textContent，避免恢复时丢掉内联 SVG 图标
+function wpaSetBusy(btn, busy){
+  if (!btn) return;
+  if (busy){
+    btn.dataset.html = btn.innerHTML;
+    btn.disabled = true;
+    btn.textContent = '处理中…';
+  } else {
+    btn.disabled = false;
+    if (btn.dataset.html){ btn.innerHTML = btn.dataset.html; delete btn.dataset.html; }
+  }
+}
+// 只放行 http(s) 外链：与 renderPublishReport 同口径，防止 javascript: 伪协议注入
+function wpaSafeUrl(u){ const s = String(u||''); return /^https?:\/\//i.test(s) ? s : ''; }
+// ISO 时间 → datetime-local 的本地时区字符串（toISOString 是 UTC，直接截断会让回填时间偏时区）
+function wpaToLocalInput(iso){
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
+}
+// datetime-local 的本地值 → WP REST 的本地墙钟秒级串（YYYY-MM-DDTHH:MM:SS）。
+// 输入本身已是本地墙钟（无时区后缀），补上秒即可；刻意不走 new Date().toISOString()——
+// 那是 UTC 且带 .mmmZ，与后端 RE_WP_DATE 不匹配，历史上这样提交必被 400 拒掉。
+function wpaDateToWp(v){
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?$/.exec(String(v||''));
+  return m ? `${m[1]}T${m[2]}:${m[3]}:${m[4] || '00'}` : '';
+}
+function wpaFmtBytes(b){ const n = Number(b)||0; if (n < 1024) return n+' B'; if (n < 1048576) return (n/1024).toFixed(1)+' KB'; return (n/1048576).toFixed(2)+' MB'; }
+// 分类/标签「逗号分隔，支持 ID 与名称」：统一拆成数组提交，具体 ID/名称解析交给后端（契约两端字段是数组或字符串均可）
+function wpaSplitCsv(s){
+  return String(s||'').split(/[,，\n]/).map(x=>x.trim()).filter(Boolean);
+}
+// GET 返回的 categories 可能是 [1,2] 或 [{id,name}]：两种形态都摊平成逗号串回填输入框。
+// 有 name 优先给 name（人可读、可编辑），纯 ID 数组则回退 ID——提交时后端按「ID 与名称均支持」解析
+function wpaIdList(arr){
+  return (Array.isArray(arr)?arr:[]).map(x=>{
+    if (x && typeof x === 'object') return (x.name != null && x.name !== '' ? x.name : (x.id ?? ''));
+    return x;
+  }).filter(v => v !== '' && v != null).join(', ');
+}
+
+// ===== 站点分类/标签多选（GET /api/wp/taxonomies）=====
+// 契约：成功响应 {categories:[{id,name,count}],tags:[...]}（send 直接 200，不带 ok 字段）；失败是
+// 502 {ok:false,error}（WP 不可达/凭据错）或 400 {error}（WP 未配置，buildWp 抛 ValidationError 经
+// AppError 统一映射，响应体没有 ok 字段）。因此失败判定统一用「r.error 存在 或 categories 非数组」，
+// 不能写 r.ok!==true。
+// 缓存只在成功后才写入；inflight 复用同一 Promise，并发触发不会打出重复请求。
+let wpaTaxCache = null, wpaTaxInflight = null, wpaTaxRequested = false;
+// 选项渲染：{id,name,count} →「名称（篇数）」；id 缺失的项直接丢弃（后端投影已过滤，这里兜底脏数据）
+function wpaTaxOptions(list){
+  return (Array.isArray(list) ? list : []).filter(x => x && x.id != null)
+    .map(x => `<option value="${esc(String(x.id))}">${esc(x.name || '#' + x.id)}（${Number(x.count) || 0}）</option>`)
+    .join('');
+}
+// 成功态：分类与标签共用同一次响应，各填各的下拉（不再另发请求）
+function wpaRenderTaxonomies(t){
+  const cats = $('wpa_catsSelect'), tags = $('wpa_tagsSelect');
+  if (cats){ cats.disabled = false; cats.innerHTML = wpaTaxOptions(t.categories); }
+  if (tags){ tags.disabled = false; tags.innerHTML = wpaTaxOptions(t.tags); }
+  const empty = !(t.categories || []).length && !(t.tags || []).length;
+  $('wpaCatsHint').textContent = empty
+    ? '站点暂无分类/标签（或读取结果为空）：请手动输入 ID 或名称。'
+    : '下拉可多选（Ctrl/⌘ 或 Shift 连选）；也可直接输入 ID 或名称，提交时自动合并去重。';
+}
+// 失败态：下拉禁用 + 占位说明，输入框保持可用（手动输入 ID/名称兜底）；不 toast 阻断，不影响发布
+function wpaRenderTaxFail(msg){
+  const pairs = [['wpa_catsSelect','wpaCatsHint','分类'], ['wpa_tagsSelect','wpaTagsHint','标签']];
+  for (const [selId, hintId, label] of pairs){
+    const sel = $(selId);
+    if (sel){ sel.disabled = true; sel.innerHTML = `<option value="">（站点${label}读取失败，请手动输入 ID 或名称）</option>`; }
+    const hint = $(hintId);
+    if (hint) hint.textContent = `${label}下拉不可用：${msg}。输入框仍可手动填写 ID 或名称。`;
+  }
+}
+// 读取入口。触发点只有三处：发布助手页签首次进入、单篇卡首次展开、用户点 ↻（force）——
+// 绝不在每次 wpaPublish 前调用，否则每次发布都打一次后端。
+async function loadWpaTaxonomies(force=false){
+  if (wpaTaxInflight) return wpaTaxInflight;      // 并发去重：进行中的请求直接复用同一个 Promise
+  if (!force && wpaTaxCache) return wpaTaxCache;  // 命中缓存零请求
+  wpaTaxRequested = true;                          // 自动触发只打一次；失败也不反复重试（用户可点 ↻ 强制重试）
+  const btns = ['wpaCatsRefresh','wpaTagsRefresh'].map(id => $(id));
+  btns.forEach(b => wpaSetBusy(b, true));
+  const p = (async () => {
+    let r;
+    try { r = await api('/api/wp/taxonomies'); }
+    catch (e) { r = { error: e?.message || '网络请求失败' }; }
+    if (!r || r.error || !Array.isArray(r.categories)) throw new Error((r && r.error) || '站点分类读取失败');
+    wpaTaxCache = { categories: r.categories, tags: Array.isArray(r.tags) ? r.tags : [] };
+    return wpaTaxCache;
+  })();
+  wpaTaxInflight = p;
+  try {
+    const t = await p;
+    wpaRenderTaxonomies(t);
+    return t;
+  } catch (e) {
+    wpaRenderTaxFail(e?.message || '站点分类读取失败');
+    return null;
+  } finally {
+    btns.forEach(b => wpaSetBusy(b, false));
+    wpaTaxInflight = null;
+  }
+}
+// 提交合并：下拉选中项（数字 ID）+ 输入框手填值（ID 或名称）按字符串去重后交后端 resolveTerms 解析
+// （后端 wpPublishFlow.resolveTerms 对纯数字走 ID、其余 ensureCategory，ID/名称混排本就支持）
+function wpaMergeTerms(selectId, inputId){
+  const sel = $(selectId);
+  const picked = sel && !sel.disabled ? [...sel.selectedOptions].map(o => o.value).filter(v => v !== '') : [];
+  const typed = wpaSplitCsv($(inputId).value);
+  const seen = new Set(), out = [];
+  for (const v of [...picked, ...typed]){
+    const k = String(v).trim();
+    if (!k || seen.has(k)) continue;
+    seen.add(k); out.push(k);
+  }
+  return out;
+}
+// 载入回填：远端 categories 可能是 [1,2] 或 [{id,name}]；把其中的 id 在下拉里置 selected，
+// 保证「载入 → 再发布」不丢分类。选项还没加载（或失败禁用）时跳过——输入框的名称串已够后端解析。
+function wpaSelectIds(selectId, arr){
+  const sel = $(selectId);
+  if (!sel || sel.disabled) return;
+  const ids = new Set((Array.isArray(arr) ? arr : [])
+    .map(x => (x && typeof x === 'object') ? x.id : x)
+    .map(x => Number(x))
+    .filter(n => Number.isFinite(n)).map(String));
+  [...sel.options].forEach(o => { o.selected = ids.has(o.value); });
+}
+
+// 折叠卡初始化：参数中心默认全收起；发布助手默认展开第一张（仅首次无持久化偏好时）。
+// 两组栅格在启动时一次绑完（WeakSet 防重），切页签再调是幂等空转。
+function initWpaCards(){
+  initCollapseGroup('cfgGrid', CFG_EXPANDED_KEY);
+  // 单篇卡首次展开时补一次分类读取；与切页签首次进入共用 wpaTaxRequested 锁，不会打出重复请求。
+  // 额外要求页签处于激活态：启动时 initWpaCards 也会跑（默认展开第一张），彼时用户在别的页签，
+  // 不打这个请求。
+  initCollapseGroup('wpaGrid', WPA_EXPANDED_KEY, {
+    defaultFirst:true,
+    onOpen:(key)=>{
+      if (key === 'single' && !wpaTaxRequested && $('tab-wpassist').classList.contains('active')) loadWpaTaxonomies();
+    },
+  });
+}
+
+// WP 文章状态徽章：与任务流水的 STATUS_WORD 分表——
+// statusBadge 对未知状态兜底「运行中」，直接复用会把 publish 渲染成「运行中」误导用户
+const WPA_STATUS_WORD = {
+  publish:['已发布','b-done'], draft:['草稿','b-gray'], future:['定时','b-pending'],
+  pending:['待审','b-warn'], private:['私密','b-run'], trash:['已删除','b-err'],
+};
+function wpaStatusBadge(s){
+  const [w, c] = WPA_STATUS_WORD[s] || [s || '未知','b-gray'];
+  return `<span class="badge ${c}">${esc(w)}</span>`;
+}
+
+// 1）单篇发布：契约 POST /api/wp/publish（markdown + 可选 status/date/categories/tags/featuredMedia/dedupe/uploadImages）
+async function wpaPublish(){
+  const md = $('wpa_markdown').value;
+  if (!md.trim()){ toast('请填写正文 Markdown','warn'); return; }
+  const btn = $('btnWpaPublish'), out = $('wpaResult');
+  const body = {
+    markdown: md,
+    status: $('wpa_status').value,
+    dedupe: $('wpa_dedupe').checked,
+    uploadImages: $('wpa_uploadImages').checked,
+  };
+  const title = $('wpa_title').value.trim();
+  if (title) body.title = title; // 留空 = 由后端取正文一级标题
+  const date = $('wpa_date').value;
+  // 指定本篇时间（覆盖排程）：本地墙钟秒级串交后端；留空则由后端按递增排程自动分配
+  if (date) body.date = wpaDateToWp(date);
+  const cats = wpaMergeTerms('wpa_catsSelect', 'wpa_cats'); if (cats.length) body.categories = cats;
+  const tags = wpaMergeTerms('wpa_tagsSelect', 'wpa_tags'); if (tags.length) body.tags = tags;
+  const media = $('wpa_media').value.trim();
+  if (media) body.featuredMedia = /^\d+$/.test(media) ? Number(media) : media; // 数字串转 ID，其余原样交给后端校验
+  const imageBaseDir = $('wpa_imageBaseDir').value.trim();
+  if (imageBaseDir) body.imageBaseDir = imageBaseDir; // F-54：本地图片目录（留空 = 不处理本地图片）
+  wpaSetBusy(btn, true);
+  out.style.display = 'none';
+  let r;
+  try { r = await api('/api/wp/publish', {method:'POST', body:JSON.stringify(body)}); }
+  catch (e){ toast('发布失败：'+e.message,'err'); wpaSetBusy(btn, false); return; }
+  wpaSetBusy(btn, false);
+  // 成功契约是 {ok:true,post,...}：ok 非 true 一律按失败处理（后端未就绪时 404 响应体可能不带 error 字段）
+  if (!r || r.ok !== true){ toast((r&&r.error)||'发布失败','err'); return; }
+  // 结果区：文章 id/链接/action/图片统计（契约 {ok,post,action,images:{uploaded,failed,skipped},warnings}）
+  const p = r.post || {};
+  const im = r.images || {};
+  const link = wpaSafeUrl(p.link);
+  out.innerHTML =
+    `<b>发布${r.action==='updated'?'（命中查重，已更新）':'成功'}</b> · action=<b>${esc(r.action||'')}</b>`
+    + ` · 文章 ID <b>${esc(p.id ?? '')}</b>`
+    + (link ? ` · <a href="${esc(link)}" target="_blank" rel="noopener noreferrer">打开文章</a>` : '')
+    + (r.date ? ` · 发布时间 <b>${esc(r.date)}</b>` : '')
+    + `<div class="muted" style="margin-top:4px">图片：上传 ${Number(im.uploaded ?? 0) || 0} · 失败 ${Number(im.failed ?? 0) || 0} · 跳过 ${Number(im.skipped ?? 0) || 0}</div>`
+    + ((r.warnings||[]).map(w=>`<div style="color:var(--warn)">${ico('alert',14)} ${esc(w)}</div>`).join(''));
+  out.style.display = '';
+  toast(r.deduped ? '已命中同标题文章，执行更新' : '发布成功','ok');
+}
+
+// 2）文章查询与更新：契约 GET /api/wp/posts?search=&page=&perPage=20&status=
+async function wpaQuery(page){
+  const btn = $('btnWpaQuery');
+  const q = new URLSearchParams({page:String(page||1), perPage:'20', status:$('wpa_statusFilter').value});
+  const search = $('wpa_search').value.trim();
+  if (search) q.set('search', search);
+  wpaSetBusy(btn, true);
+  let r;
+  try { r = await api('/api/wp/posts?'+q.toString()); }
+  catch (e){ toast('查询失败：'+e.message,'err'); wpaSetBusy(btn, false); return; }
+  wpaSetBusy(btn, false);
+  if (!r || r.error){ $('wpaListBody').innerHTML = `<tr><td colspan="5" class="muted">${esc((r&&r.error)||'查询失败')}</td></tr>`; return; }
+  wpaPage = Number(r.page) || page || 1;
+  const items = r.items || [];
+  const meta = [];
+  if (r.total != null) meta.push(`共 ${r.total} 篇`);
+  if (r.truncated) meta.push('已触及 5000 篇上限，结果可能不完整');
+  $('wpaQueryMeta').textContent = meta.join(' · ');
+  $('wpaPageInfo').textContent = `第 ${wpaPage} 页` + (r.totalPages ? ` / 共 ${r.totalPages} 页` : '');
+  $('wpaPrevPage').disabled = wpaPage <= 1;
+  $('wpaNextPage').disabled = !!(r.totalPages && wpaPage >= r.totalPages);
+  if (!items.length){ $('wpaListBody').innerHTML = '<tr><td colspan="5" class="muted">没有匹配的文章</td></tr>'; return; }
+  // 行内按钮走 data-* + 事件委托（与任务流水同模式），文章 id 不拼进 onclick 字符串
+  $('wpaListBody').innerHTML = items.map(p=>{
+    const id = esc(p.id);
+    const link = wpaSafeUrl(p.link);
+    return `<tr>
+      <td class="td-title">${link?`<a href="${esc(link)}" target="_blank" rel="noopener noreferrer">${esc(p.title||'（无标题）')}</a>`:esc(p.title||'（无标题）')}</td>
+      <td>${wpaStatusBadge(p.status)}</td>
+      <td class="td-num">${esc(fmtTime(p.date))}</td>
+      <td class="td-num">${id}</td>
+      <td><button class="btn-ghost btn-sm" data-wpa-load="${id}">${ico('edit',14)} 载入</button></td>
+    </tr>`;
+  }).join('');
+}
+function wpaQueryPage(d){ wpaQuery(wpaPage + d); }
+// 「载入」：GET /api/wp/posts/:id 拉全文回填单篇发布卡，进入「按 ID 更新」编辑态
+async function wpaLoadPost(id){
+  let r;
+  try { r = await api('/api/wp/posts/'+id); }
+  catch (e){ toast('载入失败：'+e.message,'err'); return; }
+  if (!r || r.error || !r.post){ toast((r&&r.error)||'载入失败','err'); return; }
+  const p = r.post;
+  wpaEditId = p.id;
+  // T25-⑤：进入编辑态后禁用「发布」大按钮——载入回填的是 WP 块 HTML，误点「发布」会把块 HTML
+  // 再过一遍 mdToBlockHtml 产生双重转义上线；编辑态只允许走「按 ID 更新」。wpaExitEdit 里恢复。
+  const pubBtn = $('btnWpaPublish');
+  if (pubBtn){ pubBtn.disabled = true; pubBtn.title = '编辑态请用「按 ID 更新」提交，避免块 HTML 被双重转义'; }
+  $('wpa_title').value = p.title || '';
+  $('wpa_status').value = WPA_STATUS_OPTS.includes(p.status) ? p.status : 'draft';
+  // WP 返回 ISO 日期 → datetime-local 需要本地时区的 YYYY-MM-DDTHH:mm（toISOString 是 UTC，会偏时区）
+  $('wpa_date').value = p.date ? wpaToLocalInput(p.date) : '';
+  $('wpa_cats').value = wpaIdList(p.categories);
+  wpaSelectIds('wpa_catsSelect', p.categories); // 选项已加载时同步勾选，避免「载入→再发布」丢分类
+  $('wpa_tags').value = wpaIdList(p.tags);
+  wpaSelectIds('wpa_tagsSelect', p.tags);
+  $('wpa_media').value = p.featuredMedia != null ? String(p.featuredMedia) : '';
+  // GET 返回的 content 是 WP 块 HTML；契约约定编辑区按 Markdown 提交，原样回填供人工修订
+  $('wpa_markdown').value = p.content || '';
+  $('wpaUpdateBar').classList.add('on');
+  $('wpaUpdateId').textContent = '#'+p.id+'「'+(p.title||'无标题')+'」';
+  // 把用户视线带到单篇发布卡并确保其展开（编辑区在那张卡里）
+  setCardOpen($('wpaCard-single'), true);
+  // T25-④：readExpanded 可能返回 null（localStorage 被拒/从未写入），判空兜底与 initCollapseGroup 同款，
+  // 否则隐私模式会话里点「载入」在此抛 TypeError，滚动定位与提示永不出现。
+  const cur = readExpanded(WPA_EXPANDED_KEY) || new Set(); cur.add('single'); writeExpanded(WPA_EXPANDED_KEY, cur);
+  $('wpa_title').scrollIntoView({behavior:'smooth', block:'center'});
+  toast('已载入文章 #'+p.id+'，修改后点「按 ID 更新」','ok');
+}
+// 「按 ID 更新」：契约 POST /api/wp/posts/:id（仅提交用户可编辑的字段；远端已删 → 404 中文提示）
+async function wpaUpdate(){
+  if (wpaEditId == null){ toast('请先在查询结果中点「载入」','warn'); return; }
+  const btn = $('btnWpaUpdate');
+  const body = {
+    title: $('wpa_title').value.trim(),
+    content: $('wpa_markdown').value,
+    status: $('wpa_status').value,
+  };
+  const date = $('wpa_date').value;
+  // 与单篇发布同口径：本地墙钟秒级串（原来是 toISOString 的 UTC 串，后端 RE_WP_DATE 必拒）
+  if (date) body.date = wpaDateToWp(date);
+  const cats = wpaMergeTerms('wpa_catsSelect', 'wpa_cats'); if (cats.length) body.categories = cats;
+  const tags = wpaMergeTerms('wpa_tagsSelect', 'wpa_tags'); if (tags.length) body.tags = tags;
+  const media = $('wpa_media').value.trim();
+  if (media) body.featuredMedia = /^\d+$/.test(media) ? Number(media) : media;
+  wpaSetBusy(btn, true);
+  let r;
+  try { r = await api('/api/wp/posts/'+wpaEditId, {method:'POST', body:JSON.stringify(body)}); }
+  catch (e){ toast('更新失败：'+e.message,'err'); wpaSetBusy(btn, false); return; }
+  wpaSetBusy(btn, false);
+  if (!r || r.ok !== true){
+    toast((r&&r.error)||'更新失败（文章可能已在远端删除）','err');
+    return;
+  }
+  toast('文章 #'+wpaEditId+' 已更新','ok');
+  wpaExitEdit();
+  wpaQuery(wpaPage); // 刷新列表状态/日期列
+}
+function wpaExitEdit(){
+  wpaEditId = null;
+  $('wpaUpdateBar').classList.remove('on');
+  // T25-⑤：退出编辑态恢复「发布」按钮可用（标题提示一并清掉）
+  const pubBtn = $('btnWpaPublish');
+  if (pubBtn){ pubBtn.disabled = false; pubBtn.title = ''; }
+}
+
+// 3）媒体与图床：File → base64（浏览器端 FileReader），按目标分发 /api/wp/media 或 /api/wp/minio/upload
+function wpaFileToBase64(file){
+  return new Promise((resolve, reject)=>{
+    const fr = new FileReader();
+    fr.onload = ()=> resolve(String(fr.result).split(',')[1] || '');
+    fr.onerror = ()=> reject(new Error('读取文件失败'));
+    fr.readAsDataURL(file);
+  });
+}
+async function wpaUploadFiles(){
+  const files = [...($('wpa_files').files || [])];
+  if (!files.length){ toast('请先选择文件','warn'); return; }
+  const target = $('wpa_uploadTarget').value; // minio | wp
+  const btn = $('btnWpaUpload');
+  const list = $('wpaMediaList');
+  wpaSetBusy(btn, true);
+  let okCount = 0;
+  // 逐个串行上传：并发大文件容易触发后端 20MB/内存限制，串行也让进度可读
+  for (const f of files){
+    const rowId = 'wpaMedia-' + Math.random().toString(36).slice(2);
+    const row = document.createElement('div');
+    row.className = 'media-row'; row.id = rowId;
+    row.dataset.name = f.name; // 文件名存 dataset：成功态重绘 innerHTML 后仍可取回，不依赖旧 DOM
+    row.innerHTML = `<span class="media-name" title="${esc(f.name)}">${esc(f.name)}</span><span class="muted">${wpaFmtBytes(f.size)}</span><span class="grow media-url muted">上传中…</span>`;
+    list.prepend(row);
+    try {
+      const dataBase64 = await wpaFileToBase64(f);
+      let r;
+      if (target === 'wp'){
+        r = await api('/api/wp/media', {method:'POST', body:JSON.stringify({filename:f.name, contentType:f.type||'application/octet-stream', dataBase64})});
+        if (r && r.ok && r.media){
+          okCount++;
+          wpaMediaRowDone(rowId, r.media.sourceUrl || '', `媒体 ID ${r.media.id ?? ''}`);
+        } else throw new Error((r&&r.error)||'上传失败');
+      } else {
+        r = await api('/api/wp/minio/upload', {method:'POST', body:JSON.stringify({filename:f.name, contentType:f.type||'application/octet-stream', dataBase64})});
+        if (r && r.ok){
+          okCount++;
+          wpaMediaRowDone(rowId, r.url || '', (r.deduped?'同图复用 · ':'') + 'key: ' + (r.key||''), r.key || '');
+        } else throw new Error((r&&r.error)||'上传失败');
+      }
+    } catch (e){
+      const urlEl = row.querySelector('.media-url');
+      if (urlEl){ urlEl.textContent = '✗ ' + e.message; urlEl.style.color = 'var(--danger)'; }
+      toast(f.name + '：' + e.message,'err');
+    }
+  }
+  wpaSetBusy(btn, false);
+  if (okCount) toast(`上传完成：${okCount}/${files.length} 成功`, okCount===files.length?'ok':'warn');
+}
+// 上传成功行：外链 + 复制按钮；MinIO 结果额外挂「生成临时链接」（契约 POST /api/wp/minio/presign）
+function wpaMediaRowDone(rowId, url, note, minioKey){
+  const row = $(rowId);
+  if (!row) return;
+  const safe = wpaSafeUrl(url);
+  const name = row.dataset.name || '';
+  row.innerHTML =
+    `<span class="media-name" title="${esc(name)}">${esc(name)}</span>`
+    + `<span class="muted">${esc(note||'')}</span>`
+    + `<span class="grow media-url">${safe?`<a href="${esc(safe)}" target="_blank" rel="noopener noreferrer">${esc(url)}</a>`:esc(url||'（无外链）')}</span>`
+    + (safe?`<button class="btn-ghost btn-sm" data-wpa-copy="${esc(safe)}">${ico('link',14)} 复制</button>`:'')
+    + (minioKey?`<button class="btn-ghost btn-sm" data-wpa-presign="${esc(minioKey)}">${ico('eye',14)} 生成临时链接</button>`:'');
+}
+async function wpaPresign(key, btn){
+  wpaSetBusy(btn, true);
+  let r;
+  try { r = await api('/api/wp/minio/presign', {method:'POST', body:JSON.stringify({key})}); }
+  catch (e){ toast('生成临时链接失败：'+e.message,'err'); wpaSetBusy(btn, false); return; }
+  wpaSetBusy(btn, false);
+  if (!r || !r.ok || !r.url){ toast((r&&r.error)||'生成临时链接失败','err'); return; }
+  copyDlLink(r.url); // 复用既有复制工具（含非安全上下文 prompt 回退）
+  toast('临时链接已复制（' + (r.expiresAt ? '有效至 ' + fmtTime(r.expiresAt) : '注意有效期') + '）','ok');
+}
+
+// 4）连接诊断：契约 GET /api/wp/probe（两步：REST 入口 → 账号权限；502 时带 stage）
+async function wpaProbe(){
+  const btn = $('btnWpaProbe'), out = $('wpaProbeOut');
+  wpaSetBusy(btn, true);
+  out.innerHTML = '<span class="muted">诊断中…</span>';
+  let r, httpErr = '';
+  try { r = await api('/api/wp/probe'); }
+  catch (e){ httpErr = e.message; r = null; }
+  wpaSetBusy(btn, false);
+  // 当前配置的站点地址与桶（不显示任何密钥）：诊断失败时给出「检查哪一项」的落点
+  const cfgLine = `<div class="probe-line muted">当前配置：站点 <b>${esc($('cfg_wpUrl').value || '（未填写）')}</b> · 桶 <b>${esc($('cfg_minioBucket').value || '（未填写）')}</b> @ ${esc($('cfg_minioEp').value || '（未填写）')}</div>`;
+  // 成功契约是 {ok:true,...}：ok 不为 true 一律按失败呈现（含后端未就绪时 404 回 {error} 的形态），
+  // 否则缺字段的响应会被误报成「REST 入口正常」
+  if (!r || httpErr || r.ok !== true){
+    const stage = r && r.stage === 'rest' ? 'REST 入口' : (r && r.stage === 'auth' ? '账号权限' : '');
+    const errMsg = httpErr || (r && r.error) || '探测失败';
+    const advice = r && r.stage === 'rest'
+      ? '建议：确认站点地址正确、WordPress 未禁用 REST API（未装禁用插件/未被防火墙拦截 /wp-json/）。'
+      : r && r.stage === 'auth'
+      ? '建议：确认用户名与应用密码正确（应用密码非登录密码），且该账号具备发布文章权限。'
+      : '建议：确认「配置中枢 · 发布通道（WordPress）」已填写站点地址与应用密码；若接口不存在，等待后端部署 /api/wp/probe。';
+    out.innerHTML = cfgLine
+      + `<div class="probe-line" style="color:var(--danger)">${ico('x',14)} <b>诊断未通过${stage?'（失败于「'+esc(stage)+'」）':''}</b>：${esc(errMsg)}</div>`
+      + `<div class="probe-line muted">${esc(advice)}</div>`;
+    toast('诊断未通过：'+errMsg,'err');
+    return;
+  }
+  const rest = r.restRoot || {}, user = r.user || {};
+  const caps = user.capabilities || {};
+  const canPub = caps.publish_posts === true;
+  out.innerHTML = cfgLine
+    + `<div class="probe-line" style="color:var(--ok)">${ico('check',14)} REST 入口正常：${esc(rest.name||'')} ${rest.url?`（${esc(rest.url)}）`:''}</div>`
+    + `<div class="probe-line" style="color:${canPub?'var(--ok)':'var(--warn)'}">${canPub?ico('check',14):ico('alert',14)} 账号 ${esc(user.name||'')}（${esc((user.roles||[]).join('/')||'无角色')}）${canPub?'具备发布权限':'缺少 publish_posts 权限，发文将失败'}</div>`
+    + (r.version?`<div class="probe-line muted">WordPress 版本：${esc(r.version)}</div>`:'');
+  toast('诊断通过','ok');
+}
+
+// 发布助手动态按钮事件委托：复制外链 / 生成临时链接 / 载入文章（同 F-33 data-* 模式）
+document.addEventListener('click', e=>{
+  const copy = e.target.closest('[data-wpa-copy]');
+  if (copy){ copyDlLink(copy.dataset.wpaCopy); return; }
+  const presign = e.target.closest('[data-wpa-presign]');
+  if (presign){ wpaPresign(presign.dataset.wpaPresign, presign); return; }
+  const load = e.target.closest('[data-wpa-load]');
+  if (load){ wpaLoadPost(load.dataset.wpaLoad); return; }
+});
+
+// ============ 定时发布调度：心跳轮询 + 停止调度（T25-③） ============
+// 契约（T07/T22 合入后）：GET /api/schedule/heartbeat → {ok:true, heartbeat:<毫秒时间戳|null>}（heartbeat=null=守护模式未启用）；
+// POST /api/schedule/stop → {ok:true}。接口未合入或读不到心跳时显示「未启用守护模式」，不报错、不阻塞发布。
+// 停摆判定：最后心跳距今超过 2×轮询间隔 → 标红提示重启。
+const SCHED_POLL_MS = 10000;             // 心跳轮询间隔
+const SCHED_STALE_MS = SCHED_POLL_MS * 2; // 超过 2×轮询间隔无心跳 → 判定疑似停摆
+let schedWatchTimer = null;
+function renderHeartbeat(ts){
+  const state = $('schedState'), last = $('schedLast'), dot = $('schedDot');
+  if (!state || !last || !dot) return;
+  if (ts == null){
+    dot.className = 'sched-dot is-idle';
+    state.textContent = '未启用守护模式';
+    state.style.color = '';
+    last.textContent = '未读到调度器心跳（守护模式未开启，或心跳接口未就绪）';
+    return;
+  }
+  const age = Date.now() - Number(ts);
+  const stale = !(age >= 0 && age <= SCHED_STALE_MS);
+  dot.className = 'sched-dot ' + (stale ? 'is-stale' : 'is-alive');
+  state.textContent = stale ? '调度器疑似停摆' : '调度器存活';
+  state.style.color = stale ? 'var(--danger)' : 'var(--ok)';
+  last.textContent = '最后活动：' + fmtTime(Number(ts))
+    + (stale ? '（超过 ' + Math.round(SCHED_STALE_MS / 1000) + ' 秒未更新，建议重启服务端调度）' : '');
+}
+async function tickScheduleHeartbeat(){
+  if (!token) return;
+  let r = null;
+  try { r = await api('/api/schedule/heartbeat'); } catch { r = null; } // 网络异常同口径：显示未启用而非报错
+  // 后端响应键为 heartbeat（maintenance.routes.mjs GET /api/schedule/heartbeat → {ok:true, heartbeat}）；
+  // 原实现误读不存在的旧键 ts——键名漂移导致面板永远「未启用守护模式」（评审 high 修复），用例 57 防回归
+  const ts = (r && r.ok && r.heartbeat != null) ? Number(r.heartbeat) : null;
+  renderHeartbeat(ts);
+}
+// 页面级轮询：仅发布中心页签可见且未隐藏时发起请求（与任务流水 6 秒轮询同一节流模式）
+function startScheduleWatch(){
+  if (schedWatchTimer) return;
+  schedWatchTimer = setInterval(()=>{
+    if (activeTab === 'wpassist' && token && !document.hidden) tickScheduleHeartbeat();
+  }, SCHED_POLL_MS);
+}
+async function stopScheduler(){
+  if (!confirm('确认停止定时发布调度？停止后新文章不再按排程顺延，调度游标保留但不再推进。')) return;
+  const btn = $('btnSchedStop');
+  wpaSetBusy(btn, true);
+  let r;
+  try { r = await api('/api/schedule/stop', {method:'POST', body:'{}'}); }
+  catch (e){ wpaSetBusy(btn, false); toast('停止调度失败：'+e.message,'err'); return; }
+  wpaSetBusy(btn, false);
+  if (r && r.ok){ toast('已请求停止调度','ok'); tickScheduleHeartbeat(); }
+  else toast((r && r.error) || '停止调度失败','err');
+}
+
+function switchTab(name){
+  document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active', x.dataset.tab===name));
+  document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+  const panel = $('tab-'+name);
+  if (panel) panel.classList.add('active');
+  activeTab = name;
+  if (name==='tasks') loadNewTasks(false);
+  if (name==='accounts') loadAccounts();
+  if (name==='crawl') syncRobotsNote(); // T25-⑥：进采集页按当前配置刷新 robots 提示条
+  // 发布助手其余数据（查询/诊断）仍由用户点按钮触发，避免每次切页签都打后端；
+  // 只有分类/标签下拉是「首次进入页签」懒加载一次（失败不重试，用户可点 ↻ 强制刷新）
+  if (name==='wpassist'){ initWpaCards(); tickScheduleHeartbeat(); if (!wpaTaxRequested) loadWpaTaxonomies(); }
+}
+document.querySelectorAll('.tab').forEach(t=>{
+  t.onclick=()=>switchTab(t.dataset.tab);
+  // 键盘可达性：div 型导航项响应 Enter/Space（role=button + tabindex 已在标记中）
+  t.addEventListener('keydown', e=>{
+    if (e.key==='Enter' || e.key===' '){ e.preventDefault(); switchTab(t.dataset.tab); }
+  });
+});
+
+// 任务列表轮询刷新（仅任务流水可见时；抽屉展开时原位更新不破坏日志）
+setInterval(()=>{ if (activeTab==='tasks' && token && !document.hidden) loadNewTasks(true); }, 6000);
+// 调度心跳轮询（仅发布中心可见时发起请求；T25-③）
+startScheduleWatch();
+// 提交模式切换：单任务（实时日志）↔ 批量 ↔ 多任务
+$('cmMode').onchange = ()=>{
+  const m = $('cmMode').value;
+  $('cmSingleBox').style.display = m==='single' ? '' : 'none';
+  $('cmBatchBox').style.display  = m==='batch'  ? '' : 'none';
+  $('cmMultiBox').style.display  = m==='multi'  ? '' : 'none';
+  $('cmParamsBox').style.display = m==='single' ? 'none' : '';
+  $('logCard').style.display     = m==='single' ? '' : 'none';
+  if (m==='multi' && !$('tkMultiList').children.length) addTaskDraft();
+};
+
+// 启动：有 token 时先拉配置验证会话，有效则直接进入主界面
+if (token){
+  (async()=>{
+    try { await loadConfig(); enterApp(); }
+    catch { showLogin(); }
+  })();
+}
+else showLogin();
+// 折叠卡启动即初始化：参数中心默认全收起（恢复持久化展开态），发布助手默认展开第一张；
+// 同时给收起态卡片挂 inert，避免首屏就有隐藏输入框可被 Tab 聚焦
+initWpaCards();
+$('loginPwd').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+</script>
+</body>
+</html>

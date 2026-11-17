@@ -1,0 +1,37 @@
+{
+  "name": "auto-doc-crawler",
+  "version": "0.1.0",
+  "description": "自动化文档站点离线归档工具：任务引擎驱动、SQLite 持久化、完整性校验、管理后台与四通道采集（API/知识库/repo 镜像/站点抓取）",
+  "type": "module",
+  "private": true,
+  "bin": {
+    "doc-crawler": "run.mjs"
+  },
+  "scripts": {
+    "admin": "node run.mjs admin",
+    "fixture": "node run.mjs --fixture",
+    "crawl": "node run.mjs",
+    "selftest": "node run.mjs --selftest",
+    "test": "node tests/smoke.mjs",
+    "test:unit": "node tests/unit-httpinfra.mjs && node tests/unit-naming.mjs && node tests/unit-schedule.mjs && node tests/unit-schedule-strategy.mjs && node tests/unit-cfg-layout.mjs && node tests/unit-feishu-headless.mjs && node tests/unit-r3-borrow.mjs",
+    "test:publisher": "node tests/unit-publisher.mjs",
+    "test:wp-assistant": "node tests/unit-wp-assistant.mjs && node tests/unit-wp-local-images.mjs",
+    "test:r2-borrow": "node tests/unit-r2-borrow.mjs",
+    "bench": "node tests/bench.mjs",
+    "start": "node run.mjs admin"
+  },
+  "dependencies": {
+    "cheerio": "^1.0.0",
+    "openai": "^4.67.0",
+    "tar": "^7.4.3",
+    "turndown": "^7.2.0",
+    "turndown-plugin-gfm": "^1.0.2",
+    "undici": "7.30.1"
+  },
+  "optionalDependencies": {
+    "playwright-core": "^1.48.0"
+  },
+  "engines": {
+    "node": ">=22.13.0 || >=23.4.0"
+  }
+}
