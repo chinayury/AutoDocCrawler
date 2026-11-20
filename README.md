@@ -1,10 +1,10 @@
-# auto-doc-crawler v0.1.0
+# auto-doc-crawler
 
 **自动化文档站点离线归档系统**：输入 URL或产品关键词，自动侦察 →选择通道（官方 API /知识库下载 / repo镜像 /站点抓取）→五阶段引擎采集 →完整性校验 →产物可浏览与下载；可选发布到 WordPress，并把正文图片转存到 MinIO / S3图床。单管理员模型，配置与任务全部在 Web管理后台完成，落盘 `data/config.json`与 SQLite。
 
 管理后台五个页签：**参数中心 / 采集发起 / 任务看板 / 发布中心 / 凭据库**（视觉体系 V4「靛青·云灰」，左侧栏导航；页头名称分别为 参数中心 / 采集控制台 / 任务看板 / 发布中心 / 凭据库）。
 
-- 版本：**v0.1.0**（`VERSION`、`package.json`、`package-lock.json`三处一致）
+- 版本：以 `package.json`（权威）与 `VERSION`（打包/部署脚本读取）为准；运行时经 `GET /api/health` 动态返回，登录页页脚实时读取——前端与文档不硬编码版本副本
 - 运行时：Node.js ESM，`node:sqlite`为硬性依赖（**Node ≥22.13.0或 ≥23.4.0**，推荐24）
 - 依赖：纯 JS，无原生编译；`playwright-core`为可选依赖（仅 SPA渲染需要）
 

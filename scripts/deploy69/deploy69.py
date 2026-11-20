@@ -10,9 +10,9 @@ import re
 import sys
 import paramiko
 
-# 凭据源：默认取本机既有 <test-server> 部署配置（只读、绝不回显）；可用 ADC_DEPLOY_CREDS 环境变量覆盖。
-# 2026-11-11 更新：原 LicenseSystem 凭据源已不在本机，切至现存 69 配置；兼容 PASS/PASSWORD 两种变量名。
-SRC = os.environ.get("ADC_DEPLOY_CREDS") or r"D:/AI-Tools/Zcode/.unigate-clone-test/scripts/deploy-config-69.py"
+# 凭据源：一律经 ADC_DEPLOY_CREDS 环境变量提供（指向用户本机凭据配置文件路径，运行时读取、绝不回显、不硬编码）。
+# 兼容 PASS/PASSWORD 两种变量名。
+SRC = os.environ.get("ADC_DEPLOY_CREDS") or ""
 TARBALL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adc-src.tar.gz")
 REMOTE_DIR = "/opt/autodoc-crawler"
 

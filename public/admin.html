@@ -319,7 +319,7 @@
     <input id="loginPwd" type="password" placeholder="请输入密码" autocomplete="current-password">
     <button class="btn-primary btn-block" onclick="doLogin()"><svg class="ic" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4.5" y="10.5" width="15" height="10" rx="2.5"/><path d="M8.5 10.5V8a3.5 3.5 0 0 1 7 0v2.5"/><path d="M12 14.2v2.4"/></svg>进入控制台</button>
   </div>
-  <p class="login-foot">AutoDocCrawler v0.1.0 · 单管理员本地实例</p>
+  <p class="login-foot" id="loginFoot">AutoDocCrawler · 单管理员本地实例</p>
 </div>
 
 <!-- 主界面 -->
@@ -3043,6 +3043,14 @@ else showLogin();
 // 同时给收起态卡片挂 inert，避免首屏就有隐藏输入框可被 Tab 聚焦
 initWpaCards();
 $('loginPwd').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
+// 登录页脚版本号动态读取：/api/health 为公开探针，前端不再硬编码版本副本（单一来源收敛）；
+// 探针不可达或非正常返回时保留静态文案（无版本号，不报错）。
+(async () => {
+  try {
+    const r = await api('/api/health');
+    if (r && r.version) $('loginFoot').textContent = `AutoDocCrawler v${r.version} · 单管理员本地实例`;
+  } catch { /* 保留静态文案 */ }
+})();
 </script>
 </body>
 </html>

@@ -36,9 +36,8 @@ $env:UNIGATE_SSH_PASSWORD = "<密码>"; python scripts/deploy69/deploy69.py prep
 
 ## 凭据源配置
 
-- `ADC_DEPLOY_CREDS` 环境变量可覆盖凭据源文件路径；默认 `D:/AI-Tools/Zcode/.unigate-clone-test/scripts/deploy-config-69.py`。
+- 凭据源文件路径一律经 `ADC_DEPLOY_CREDS` 环境变量提供（指向用户本机的凭据配置文件；路径与内容均不硬编码、不回显、不入库）。
 - 凭据源只需含 `HOST` / `USER` 两个字面量（<test-server> / root）；密码优先读该文件的 `PASS`/`PASSWORD`，缺省回退 `UNIGATE_SSH_PASSWORD` 环境变量。
-- 2026-11-11 更新：原 LicenseSystem 凭据源已不在本机，切至上述 unigate 配置（同服务器、同"只读不回显"设计）。
 
 ## 重建部署包
 

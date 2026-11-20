@@ -8,7 +8,7 @@
 //   core/log.mjs 不提供免订阅通道，故此处直接用 console.error 并在注释中固化理由。
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { PUBLIC_DIR } from '../core/paths.mjs';
+import { PUBLIC_DIR, ROOT } from '../core/paths.mjs';
 import { log } from '../core/log.mjs';
 import { send, SECURITY_HEADERS, getEngine } from './httpKit.mjs';
 import { match } from './router.mjs';
@@ -107,6 +107,14 @@ export async function handle(req, res) {
 
 // GET /api/health：编排面存活探针（公开路由，无鉴权）。
 // 只回布尔与版本号：无密钥、无路径、无任务数据——db=能否查询，engine=引擎单例在场且未停止。
+// 版本号单一来源收敛：运行时读 package.json（权威声明位），不再维护硬编码副本；
+// 读取失败回退 'unknown'——探针只报布尔与版本，读取失败不影响 ok 判定。
+const APP_VERSION = (async () => {
+  try {
+    return JSON.parse(await readFile(join(ROOT, 'package.json'), 'utf8')).version || 'unknown';
+  } catch { return 'unknown'; }
+})();
+
 export async function health() {
   let engine = false;
   try {
@@ -119,6 +127,6 @@ export async function health() {
     db,
     engine,
     uptime: Math.round(process.uptime()),
-    version: '0.1.0',
+    version: await APP_VERSION,
   };
 }

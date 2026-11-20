@@ -4,8 +4,8 @@ import os
 import re, sys
 import paramiko
 
-# 凭据源：默认取本机既有 69 部署配置（只读、不回显）；可用 ADC_DEPLOY_CREDS 环境变量覆盖。
-SRC = os.environ.get("ADC_DEPLOY_CREDS") or r"D:/AI-Tools/Zcode/.unigate-clone-test/scripts/deploy-config-69.py"
+# 凭据源：一律经 ADC_DEPLOY_CREDS 环境变量提供（运行时读取、不回显、不硬编码）。
+SRC = os.environ.get("ADC_DEPLOY_CREDS") or ""
 txt = open(SRC, encoding="utf-8").read()
 def grab(name):
     m = re.search(rf'^{name}\s*=\s*["\']([^"\']+)["\']', txt, re.M)

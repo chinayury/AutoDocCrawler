@@ -1,7 +1,41 @@
 # CHANGELOG
 
 > 只追加，不修改历史记录。条目格式：日期 | 改动类型 | 受影响文件 | 变更详情。
-> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.1.0）。
+> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.1.1）。
+
+## [v0.1.1] 2026-11-20 · 版本号单一来源收敛 + 工程参数固化
+
+类型：重构（无功能变更、无新增依赖、默认行为逐字节兼容）
+
+### ① 变更内容
+
+- `src/server/app.mjs`：`/api/health` 的 `version` 字段由硬编码 `'0.1.0'` 改为运行时读取项目根
+  `package.json`（模块加载时异步读取一次，读取失败回退 `'unknown'`，不影响探针 `ok` 判定）——
+  消除版本声明副本，递增版本时不再需要同步该文件。
+- `public/admin.html`：登录页页脚版本号由硬编码改为加载时调用公开探针 `/api/health` 实时回填
+  （探针不可达时保留无版本号静态文案，不报错）；元素加 `id="loginFoot"`。
+- `README.md`：移除标题行与「版本」bullet 中的具体版本号声明，改为指向
+  `package.json` / `VERSION` / `/api/health` 三个动态口径（文档链接中的 `[V0.1.0]` 为文件名，
+  不属版本声明）。
+- `AGENTS.md`：新增「项目参数表」一节（语言栈/版本声明位置/构建/验证/CI/打包/容器部署/
+  Release 包名/许可证/GitLab 十项），后续迭代以该表为准；凭据文件引用改为中性表述。
+- `scripts/deploy69/`：`deploy69.py` / `probe69.py` / README 凭据源去硬编码——本机绝对路径
+  默认值移除，一律经 `ADC_DEPLOY_CREDS` 环境变量在运行时提供（不回显、不入库）。
+- 版本声明收敛结果：`package.json`（权威）+ `VERSION`（打包/部署脚本读取）两处；本次递增
+  v0.1.0 → v0.1.1 已验证只需改这两个文件（lock 同步镜像）。
+
+### ② 验证结论
+
+- `node --check src/server/app.mjs` 通过；临时 admin 实例 `GET /api/health` 实测返回
+  `{"ok":true,"version":"0.1.1"}`（动态读取生效）。
+- 全量门禁：selftest ✓；smoke ✓；`test:unit` 七套件链 ✓（132/249/34/16/67）；`test:publisher`
+  156/0；`test:wp-assistant` 126+82/0；`test:r2-borrow` 36/0；全部 `tests/unit-*.mjs` + a4/a5
+  直跑零失败（含 converter-golden）；e2e 五套件通过（汇总 18 pass / 0 fail / 1 既有 LLM-key
+  blocked）。
+- 测试机 <test-server> Docker 部署实测：`/api/health` 返回 `{"ok":true,"version":"0.1.1"}`；
+  管理页 200；登录接口负向 401 正确；容器内 `--fixture` 离线全链路 3 栏目 / 7 章节 /
+  7 文件 / 0 失败。既有环境备注：远端 `data/config.json` 的 `minioSecretKey` 密文与现役
+  `.env` 加密密钥不匹配（部署前即存在，服务告警并按未设置降级）——需在该测试机后台重填一次。
 
 ## [v0.1.0] 2026-11-18 · 定版基线（全新初始化）
 
