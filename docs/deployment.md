@@ -242,6 +242,11 @@ docker compose exec doc-crawler node tests/smoke.mjs
 
 `npm run fixture`预期产物：`output/01_Fixture示例站/`，包含 `00_栏目目录.md`、按栏目分目录的章节 Markdown、`assets/`本地化图片与 `_manifest.json`台账；重复执行应幂等跳过。
 
+> **幂等前提**：`data/config.json` 未配置 LLM（或 `llmApiKey` 留空）。配置了真实 LLM Key 时，
+> 每次执行的通道决策走真实模型，返回的抽取规则可能逐次不同——产物文件集仍完整、完整性校验仍通过，
+> 但 `00_栏目目录.md` 的栏目结构与完成行计数可能随规则变化重排（如栏目数变多、层级变平）。
+> 需要稳定可复现的 fixture 结果时，先清空 LLM 配置或临时移除 `llmApiKey` 再执行。
+
 > 若设置了 `FETCH_ALLOW_LOOPBACK=0`，fixture访问的环回站会被 SSRF闸拒绝，表现为目标收敛为 `gated`、0章节。做 fixture验证前请临时移除该变量，验证后再按需加回。
 
 发布渠道验证：
