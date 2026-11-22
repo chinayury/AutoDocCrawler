@@ -204,8 +204,10 @@ function parseFm(content) {
 
 // 递归收集参与校验的章节 .md（countMarkdown 与 content_truncation 共用遍历口径）
 // 排除：'_' 前缀文件/目录（_manifest/_task/_src/_kb）、.downloaded-urls.*、assets/ 目录（§4.9）
-// TODO(契约上报)：spec §4.9 排除清单未含 00_栏目目录.md，但 §9.2-1a 期望公式只统计章节；
-// 若把目录文档计入，4 章 fixture 将偏差 25% > 10% 必误报，故按公式语义排除，交付说明中上报架构师。
+// 契约决策（已收口）：完整性期望公式只统计章节 .md，目录文档 00_栏目目录.md（TOC_DOC）不计入——
+// 计入会使 4 章 fixture 期望偏差 25% > 10% 阈值而误报。原 spec §4.9 过程档已随 v0.1.0 基线重置归档；
+// 本排除在 walkDocs 显式实现，行为由 fixture e2e（产物含栏目目录且完整性通过）与
+// unit-sitecrawl-a 的 countMarkdown 断言钉住。
 async function walkDocs(dir, acc = []) {
   let ents;
   try { ents = await readdir(dir, { withFileTypes: true }); } catch { return acc; }
@@ -448,7 +450,8 @@ export async function checkTarget({ target, task, manifest, targetDir, params } 
       try { if (!(await stat(dir)).isDirectory()) throw new Error('not a directory'); } catch { subs.push({ ok: false, detail: `目标产物目录不存在: ${dir}` }); }
     }
     // 抽样每栏目首个 .md 的 front-matter source 非空；repo 通道字节级复制无 fm → 豁免
-    // TODO(契约上报)：spec §9.2-2 未列 repo 豁免，但 repoMirror 通道原样复制件无 front-matter，不豁免必恒失败
+    // 契约决策（已收口）：repo 通道豁免抽样——repoMirror 字节级复制无 front-matter，不豁免必恒失败；
+    // 原 spec §9.2-2 过程档已随 v0.1.0 基线重置归档，豁免在本分支显式实现。
     if (channel === 'repo') {
       subs.push({ ok: true, detail: 'repo 通道字节级复制无 front-matter，抽样豁免 not_applicable' });
     } else if (m && dir) {

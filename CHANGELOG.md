@@ -1,7 +1,39 @@
 # CHANGELOG
 
 > 只追加，不修改历史记录。条目格式：日期 | 改动类型 | 受影响文件 | 变更详情。
-> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.1.1）。
+> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.1.2）。
+
+## [v0.1.2] 2026-11-22 · 环境变量模板死键清理 + 完整性契约注记收口
+
+类型：一致性修复 + 注释收口（无行为变更、无新增依赖、默认行为逐字节兼容）
+
+### ① 变更内容
+
+- **`WP_CONFLICT_POLICY` 死键清理**：全仓审计证实该环境变量**零消费**（`process.env` 直读与
+  解构式读取均无命中），唯一真实消费面为 `data/config.json` 的 `wpConflictPolicy`——模板与文档
+  继续列出会误导部署者以为环境变量生效。处置：
+  - `.env.example` 移除占位，改为注明「无对应环境变量，仅经 data/config.json 配置」；
+  - `README.md` 部署级环境变量清单移除该键并补同义说明；
+  - `docs/deployment.md` §4.3 与 `docs/环境部署教程-[V0.1.0]-[20261117].md` 环境变量表对应行
+    改为「（无此环境变量）」口径，防回填误解。
+- **`src/engine/integrity.mjs` 两处 `TODO(契约上报)` 收口**：核查确认两处豁免在代码中均已正确
+  实现（`walkDocs` 显式排除 `00_栏目目录.md`（TOC_DOC）；repo 通道 front-matter 抽样豁免为
+  显式分支），而 TODO 指向的 spec §4.9/§9.2 位于基线重置时已归档的 `upgrade-spec.md` 过程档
+  （死引用）。两处注释改写为自包含契约注记：决策内容、归档去向、行为钉住方式
+  （fixture e2e 产物含栏目目录且完整性通过 + unit-sitecrawl-a countMarkdown 断言）。
+
+### ② 审计方法与覆盖
+
+- env 消费面审计覆盖 `src/`、`run.mjs`、`tests/` 的 `process.env.X` 直读、`const {X}=process.env`
+  解构、`envOn()/envOff()` 封装三形态；`.env.example` 现存 16 键全部证实有消费点。
+- 契约注记收口不改任何运行时逻辑；`node --check` 通过。
+
+### ③ 验证结论
+
+- 全量门禁：selftest ✓、冒烟 ✓、unit 七套件链 ✓、publisher/wp-assistant/r2-borrow ✓、
+  全部 unit 直跑零失败 ✓、e2e 五套件 ✓（汇总 18 pass / 0 fail / 1 既有 LLM-key blocked）。
+- 测试机 <test-server> Docker 部署实测：`/api/health` 返回 200 且 version=0.1.2；容器内 fixture
+  离线全链路 0 失败；登录负向 401 正确。
 
 ## [v0.1.1] 2026-11-20 · 版本号单一来源收敛 + 工程参数固化
 

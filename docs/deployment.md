@@ -167,7 +167,7 @@ curl -fsS -X POST http://127.0.0.1:8787/api/schedule/stop #设置停止标志，
 | `USER_AGENT` | User-Agent回退值 |
 | `FEISHU_COOKIES` |飞书 Cookie全局兜底 |
 | `FEISHU_HEADLESS` |飞书扫码浏览器模式：`0`强制有头、`1`强制 headless；不设按平台推导（仅 Linux 无 DISPLAY/WAYLAND_DISPLAY 才 headless，Windows/macOS 恒弹窗） |
-| `WP_CONFLICT_POLICY` |发布冲突策略备档键（`skip` / `overwrite`）；运行时消费面为 `data/config.json` 的 `wpConflictPolicy` |
+| `WP_CONFLICT_POLICY` |（无此环境变量）发布冲突策略仅经 `data/config.json` 的 `wpConflictPolicy` 配置（`skip` 默认 / `overwrite`），模板与文档不再设占位 |
 | `FETCH_ALLOW_LOOPBACK` | `0`收紧 SSRF闸，拒绝环回目标；默认放行以支持 fixture |
 | `FETCH_ALLOW_PRIVATE` | `1`放开内网 /保留地址段校验；默认 `0` |
 

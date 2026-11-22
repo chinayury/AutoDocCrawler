@@ -147,7 +147,7 @@ docker compose up -d --build
 | `minioPrefix` | `wp-media` |对象键前缀 |
 | `llmBaseUrl` / `llmApiKey` / `llmModel` |空 /空 / `gpt-4o-mini` | OpenAI兼容端点与文本模型 |
 
-部署级环境变量：`HOST`、`ADMIN_ALLOWED_HOSTS`、`CHROMIUM_PATH`、`CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`、`FETCH_ALLOW_LOOPBACK`、`FETCH_ALLOW_PRIVATE`、`WP_CONFLICT_POLICY`（备档键语义，运行时消费面为 `data/config.json`）等，逐项说明见 [.env.example](.env.example)与 [docs/deployment.md](docs/deployment.md)。
+部署级环境变量：`HOST`、`ADMIN_ALLOWED_HOSTS`、`CHROMIUM_PATH`、`CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`、`FETCH_ALLOW_LOOPBACK`、`FETCH_ALLOW_PRIVATE` 等，逐项说明见 [.env.example](.env.example)与 [docs/deployment.md](docs/deployment.md)；发布冲突策略（`wpConflictPolicy`）无环境变量，仅经 `data/config.json` 配置。
 
 ## 测试
 
