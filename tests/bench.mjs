@@ -111,8 +111,17 @@ function buildSandbox() {
 }
 function cleanupSandbox() {
   if (!SANDBOX) return;
-  try { rmSync(SANDBOX.root, { recursive: true, force: true }); console.log(`[bench] 配置沙箱已清理：${SANDBOX.root}`); }
-  catch (e) { console.log(`[bench] 配置沙箱清理失败（可忽略）：${e.message}`); }
+  // Windows 下沙箱内文件句柄（SQLite/模块加载）可能延迟释放，单次 rmSync 常报 EPERM 并遗留
+  // dc-bench-* 残留目录（多次运行会累积）；改为有界退避重试（0/250/500/1000ms 共 4 次），
+  // 重试耗尽才降级为「可忽略」日志并如实标注残留路径。
+  const sleep = (ms) => { try { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); } catch { /* 环境禁 Atomics.wait 时退化为不等待 */ } };
+  let lastErr;
+  for (const delay of [0, 250, 500, 1000]) {
+    if (delay) sleep(delay);
+    try { rmSync(SANDBOX.root, { recursive: true, force: true }); console.log(`[bench] 配置沙箱已清理：${SANDBOX.root}`); SANDBOX = null; return; }
+    catch (e) { lastErr = e; }
+  }
+  console.log(`[bench] 配置沙箱清理失败（已重试 3 次，可忽略；残留 ${SANDBOX.root}）：${lastErr && lastErr.message}`);
   SANDBOX = null;
 }
 // 沙箱内 src 的 SQLite 也定向到沙箱 data/（dbPath 经 TaskManager 构造参数注入，store.setDbPath 落点）
