@@ -22,10 +22,11 @@
 //
 // LLM 离线隔离与配置沙箱（重要）: fixture 模式的设计意图是"零网络零 key"（run.mjs:40），但
 // data/config.json 若配置了真实 LLM key，decideChannel 会走真实 LLM（实测导致每次迭代
-// 返回不同 rules → 目录抽取策略在 class/numDepth 间摇摆，结果完全不可比）。而 run.mjs
-// --no-llm 只清环境变量、优先级低于 config.json（src/config/config.mjs:10-11），无法禁用；
-// patch globalThis.fetch 也拦不住（openai v4 在 Node 下经 _shims/node-runtime.mjs 用
-// 自带 node-fetch，不走全局 fetch）。
+// 返回不同 rules → 目录抽取策略在 class/numDepth 间摇摆，结果完全不可比）。CLI 侧 --no-llm
+// 经 T01 修复后已可禁用 config.json 已配 LLM（显式空串 env 恒优先，unit-llm-config T01-b），
+// 但 bench 直 import orchestrator 不经 run.mjs CLI 入口（写不进该 env 意图），故沙箱仍是本
+// 脚本隔离 LLM 与真实 data/ 的唯一手段；patch globalThis.fetch 也拦不住（openai v4 在 Node
+// 下经 _shims/node-runtime.mjs 用自带 node-fetch，不走全局 fetch）。
 //
 // 【v0.1.0 卫生修正】旧实现直接改写真实 data/config.json（备份字节→置空 LLM→import→还原），
 // 存在两个问题：①  bench 崩溃/被 kill 时真实配置可能停留在"LLM 被置空"状态；②  与 8787
