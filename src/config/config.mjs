@@ -46,6 +46,8 @@ function buildSettings() {
     // B-22：config 值（SCHEMA min≥1 校验后落盘）恒合法；env 侧经 intFromEnv 严格校验，NaN/0/负数不再直入 settings
     concurrency: c.concurrency || intFromEnv('CONCURRENCY', 4),
     requestTimeout: c.requestTimeout || intFromEnv('REQUEST_TIMEOUT', 20000, { min: 1000 }),
+    // P50：站点抓取原生 MD 内容协商总开关（bool 无 env 回退；任务参数 nativeMarkdown 可覆盖）
+    nativeMarkdown: c.nativeMarkdown === true,
     userAgent: c.userAgent || process.env.USER_AGENT ||
       'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.0.0 Safari/537.36',
     feishuCookies: c.feishuCookies || process.env.FEISHU_COOKIES || '',

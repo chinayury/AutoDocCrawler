@@ -532,6 +532,8 @@
           <label>LLM 自动调参</label>
           <label class="switch" style="margin-top:0"><input type="checkbox" id="cfg_autoTune"> 启用 autoTune（任务完成后按异常自动调参）</label>
           <div class="hint">总开关：未配置 LLM key 时静默降级，不影响正常爬取。</div>
+          <label class="switch" style="margin-top:0"><input type="checkbox" id="cfg_nativeMd"> 原生 Markdown 直采（站点支持 MD 内容协商时跳过 HTML 转换）</label>
+          <div class="hint">默认关。开启后章节请求带 Accept: text/markdown，命中的站点直接采用原生 Markdown（需目标站支持，如 WP 协商插件）；未命中自动回退现有转换管线。</div>
           <label>User-Agent</label>
           <input id="cfg_ua">
               </div>
@@ -1297,6 +1299,7 @@ async function loadConfig(){
   $('cfg_batchSize').value = c.batchSize ?? 100;
   $('cfg_flushIntervalMs').value = c.flushIntervalMs ?? 500;
   $('cfg_autoTune').checked = (c.autoTuneEnabled === true || c.autoTuneEnabled === 'true');
+  $('cfg_nativeMd').checked = (c.nativeMarkdown === true || c.nativeMarkdown === 'true'); // P50
   // robots/sitemap/翻页接线回填（枚举值兜底 log；预算 0 合法，不能用 || 兜底）
   $('cfg_robots').value = ['log','enforce','off'].includes(c.robotsMode) ? c.robotsMode : 'log';
   $('cfg_paginationBudget').value = c.paginationBudget ?? 100;
@@ -1509,6 +1512,7 @@ async function saveConfig(silent){
     if (!Number.isNaN(n)) payload[key] = n; // 非整数/越界由后端 SCHEMA 校验并返回 errors
   }
   payload.autoTuneEnabled = $('cfg_autoTune').checked; // 布尔：按勾选状态提交
+  payload.nativeMarkdown = $('cfg_nativeMd').checked; // P50：原生 MD 内容协商开关
   payload.robotsMode = $('cfg_robots').value; // robots.txt 模式（select 恒有合法值；后端 SCHEMA 枚举校验）
   // 发布渠道：普通字段照常提交；两个密钥字段沿用 llmApiKey 的「留空=不修改」策略（空串不提交）
   payload.wpSiteUrl = $('cfg_wpUrl').value.trim();

@@ -423,8 +423,9 @@ function stripSensitiveHeaders(headers) {
 // P02/T12②：返回对象补 challenged 标记（200 反爬挑战页内容级检测——looksChallenge 命中即 true）。
 // T12③：返回对象透出 headers（get(name) 大小写不敏感代理到底层响应头）——修复 recon pageHeaders
 // 恒 null、HTTP Link 头声明的 markdown 变体直取优化永不生效。
-export async function fetchHtml(url, { ua = settings.userAgent } = {}) {
-  const r = await timedFetch(url, { method: 'GET', ua });
+export async function fetchHtml(url, { ua = settings.userAgent, accept } = {}) {
+  // P50：accept 可选透传（内容协商；未传时请求形状与旧版逐字节一致）
+  const r = await timedFetch(url, { method: 'GET', ua, ...(accept ? { headers: { Accept: accept } } : {}) });
   const { html, encoding, truncated } = await decodeHtmlResponse(r);
   if (truncated) log.dim(`  ${url} 响应体超过 ${MAX_HTML_BYTES} 字节上限，已截断`);
   return {

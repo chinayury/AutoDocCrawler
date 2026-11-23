@@ -15,6 +15,23 @@ import { newDedupeMap } from '../crawler/assets.mjs';
 import { convertPage } from '../crawler/converter.mjs';
 import { extractToc } from '../crawler/tocExtractor.mjs';
 import { extractPageMeta } from '../crawler/metadata.mjs';
+import { settings } from '../config/config.mjs';
+
+// P50：原生 MD 内容协商（opt-in，默认关）。章节请求 Accept 头带 text/markdown——站点（WP.org /
+// 自建 WP 装协商插件 / Cloudflare、Framer 等边缘实现）命中原生 MD 则跳过 HTML→MD 转换直采；
+// 未命中回退现有 HTML 管线（默认路径零漂移）。单请求协商无额外探测；渲染分支 Accept 不可控，不协商。
+const NM_ACCEPT = 'text/markdown, text/html;q=0.9, */*;q=0.8';
+function nativeMdEnabled(ctx) {
+  const p = ctx?.params?.nativeMarkdown;
+  if (p === true) return true;
+  if (p === false) return false;
+  return settings.nativeMarkdown === true;
+}
+// MD 结构特征：标题/列表/表格/围栏/元数据头任一命中，或体量 ≥64 字符（防「声称 MD 实为空壳」的坏实现）
+function looksNativeMd(body) {
+  if (typeof body !== 'string' || body.trim().length < 64) return false;
+  return /^\s*(#{1,6}\s|\*\s|-\s|\d+\.\s|\||```|Title:\s)/m.test(body);
+}
 import { parseSitemapXml } from '../crawler/sitemap.mjs';
 import { matchPageUrl, pageUrl, findRelNext, sameTemplate } from '../crawler/pagination.mjs';
 import { stripUrlCredentials } from '../crawler/httpInfra.mjs';
@@ -545,7 +562,10 @@ export async function prepare(unit, ctx) {
           const meta = metas.get(unit.url);
           if (meta && (meta.etag || meta.lastModified)) {
             if (!ctx.__revalidateFresh) ctx.__revalidateFresh = new Map(); // 200 新体缓存（download 复用）
-            const page = await ctx.http.get(unit.url, { conditional: { etag: meta.etag, lastModified: meta.lastModified } });
+            // P50：协商开启时条件 GET 同带 Accept——etag/lastModified 与 MD 资源一致，304/200 裁决不漂移
+            const nmAccept = nativeMdEnabled(ctx) && !ctx.needsBrowser ? NM_ACCEPT : undefined;
+            const page = await ctx.http.get(unit.url, { conditional: { etag: meta.etag, lastModified: meta.lastModified }, ...(nmAccept ? { accept: nmAccept } : {}) });
+            if (page.status < 400 && typeof page.contentType === 'string' && page.contentType.toLowerCase().includes('text/markdown')) page.nativeMd = true;
             if (page.status === 304) {
               log.progress((unit.seq ?? 0) + 1, st.chapTotal, `跳过(未变更 not_modified) ${unit.name}`);
               return { action: 'skip', reason: 'not_modified' };
@@ -600,20 +620,46 @@ export async function download(unit, ctx) {
   const fresh = ctx?.__revalidateFresh?.get(unit.url);
   if (fresh) {
     ctx.__revalidateFresh.delete(unit.url);
+    // P50：条件 GET 带协商时 200 新体可能是原生 MD——透传标记，convert 阶段旁路转换
+    if (fresh.nativeMd) return { kind: 'html', nativeMd: true, html: '', mdBody: fresh.html, status: fresh.status, cookieHeader: fresh.cookieHeader || '', finalUrl: fresh.finalUrl || unit.url, etag: fresh.etag || '', lastModified: fresh.lastModified || '' };
     return { kind: 'html', html: fresh.html, status: fresh.status, cookieHeader: fresh.cookieHeader || '', finalUrl: fresh.finalUrl || unit.url, etag: fresh.etag || '', lastModified: fresh.lastModified || '' };
   }
+  const nmAccept = nativeMdEnabled(ctx) && !ctx.needsBrowser ? NM_ACCEPT : undefined;
   let page;
   try {
     page = ctx.needsBrowser
       ? await ctx.http.get(unit.url, { render: true })
-      : await ctx.http.get(unit.url);
+      : await ctx.http.get(unit.url, nmAccept ? { accept: nmAccept } : undefined);
   } catch (e) {
     // 驱动的 ctx.http 对 status>=400 抛错；403/404 沿用现口径：计数后按空正文成章（不计失败，§14.3.2 阈值语义冻结）
     if (e?.status === 403 || e?.status === 404) {
       if (e.status === 403) st.http403++; else st.http404++;
       return { kind: 'html', html: '', status: e.status, cookieHeader: '', finalUrl: unit.url };
     }
-    throw e;
+    // P50：协商请求失败（5xx/超时/限流耗尽）→ 同 URL 回退普通 HTML 请求一次；再失败抛原始错误
+    if (!nmAccept) throw e;
+    st.nativeMdFallbacks = (st.nativeMdFallbacks || 0) + 1;
+    try {
+      page = await ctx.http.get(unit.url);
+    } catch { throw e; }
+  }
+  // P50：协商命中——响应即原生 MD，直采（convert 阶段旁路转换，保真门禁因无 HTML 源自动跳过）
+  if (nmAccept && typeof page.contentType === 'string' && page.contentType.toLowerCase().includes('text/markdown')) {
+    if (looksNativeMd(page.html)) {
+      st.nativeMdHits = (st.nativeMdHits || 0) + 1;
+      return { kind: 'html', nativeMd: true, html: '', mdBody: page.html, status: page.status, cookieHeader: page.cookieHeader || '', finalUrl: page.finalUrl, etag: page.etag || '', lastModified: page.lastModified || '' };
+    }
+    // 声称 MD 但无结构特征（坏协商实现/空壳）→ 回退普通 HTML 重取；403/404 沿用空正文口径
+    st.nativeMdFallbacks = (st.nativeMdFallbacks || 0) + 1;
+    try {
+      page = await ctx.http.get(unit.url);
+    } catch (e2) {
+      if (e2?.status === 403 || e2?.status === 404) {
+        if (e2.status === 403) st.http403++; else st.http404++;
+        return { kind: 'html', html: '', status: e2.status, cookieHeader: '', finalUrl: unit.url };
+      }
+      throw e2;
+    }
   }
   // A-28②：删除恒不可达的 http403/http404 计数——驱动层对 status>=400 必抛 HttpError
   //（pipeline.buildFetchCtx.get 的 attempt 内 `p.status>=400 → throw`），成功返回体不可能带 403/404，
@@ -628,6 +674,40 @@ const sectionDedupe = new WeakMap();
 // ===== [convert] 解析+strip+转换+图片本地化（唯一有副作用阶段：assets 落盘）=====
 export async function convert(unit, raw, ctx) {
   const st = stOf(ctx);
+  // P50：原生 MD 直采——跳过 converter（无 HTML 源，pipeline 保真门禁因 raw.html 为空自动零动作）。
+  // WP.org 式元数据头（Title:/Author:/Published:/Last modified:）转写为本仓 front-matter（title 走
+  // unit.name 优先惯例不变，author/date 经 doc.meta 既有链落盘）；contentVersion 记 nmd1 指纹
+  // （发布侧 dedupe/台账哈希兼容）；rawHtml=mdBody——条件 GET 账本指向 MD 资源本体。
+  if (raw?.nativeMd && raw.mdBody) {
+    let body = raw.mdBody;
+    let title = '';
+    const meta = {};
+    if (body.startsWith('Title:')) {
+      const sep = body.indexOf('\n---');
+      if (sep > 0 && /^[^\n]*\n(?:[A-Za-z][A-Za-z ]*:[^\n]*\n)*\s*$/.test(body.slice(0, sep + 1))) {
+        for (const line of body.slice(0, sep).split('\n')) {
+          const kv = line.match(/^([A-Za-z][A-Za-z ]*):\s*(.+?)\s*$/);
+          if (!kv) continue;
+          const k = kv[1].trim().toLowerCase();
+          const v = kv[2].trim();
+          if (k === 'title') title = v;
+          else if (k === 'author') meta.author = v;
+          else if (k === 'published') meta.date = v.replace(/\s*\(.*\)\s*$/, '');
+        }
+        body = body.slice(body.indexOf('---', sep) + 3).replace(/^\s*\n/, '');
+      }
+    }
+    return {
+      title,
+      markdown: body,
+      images: [],
+      meta: Object.keys(meta).length ? meta : null,
+      contentVersion: 'nmd1-' + createHash('sha1').update(raw.mdBody.slice(0, 4096), 'utf8').digest('hex').slice(0, 16),
+      raw: '',
+      rawHtml: raw.mdBody,
+      freshMeta: { etag: raw.etag || '', lastModified: raw.lastModified || '' },
+    };
+  }
   const sdir = ctx.sdirOf(unit.sectionIdx, unit.sectionName);
   const rules = ctx.decision?.rules || {};
   let perSection = sectionDedupe.get(ctx.decision);
@@ -783,6 +863,8 @@ export function finalize(ctx) {
   if (Number(st.paginationPages) > 0) result.stats.paginationExpanded = Number(st.paginationPages);
   if (Number(st.filteredOut) > 0) result.stats.filteredOut = Number(st.filteredOut); // R3-1
   if (Number(st.fallbackContents) > 0) result.stats.fallbackContents = Number(st.fallbackContents); // borrow:A6
+  if (Number(st.nativeMdHits) > 0) result.stats.nativeMdHits = Number(st.nativeMdHits); // P50
+  if (Number(st.nativeMdFallbacks) > 0) result.stats.nativeMdFallbacks = Number(st.nativeMdFallbacks); // P50
   return result;
 }
 

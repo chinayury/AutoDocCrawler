@@ -258,6 +258,8 @@ function buildFetchCtx({ params, limiter }) {
             const cookie = cookieHeader || picked;
             const headers = {};
             if (cookie) headers.Cookie = cookie;
+            // P50：内容协商 accept 扩展位消费（siteCrawl 原生 MD；此前为无调用方的预留位）
+            if (accept) headers.Accept = accept;
             Object.assign(headers, condHeaders);
             const r = await timedFetch(url, { method: 'GET', ua: settings.userAgent, headers });
             const { html, encoding, truncated } = await decodeHtmlResponse(r);
@@ -268,7 +270,8 @@ function buildFetchCtx({ params, limiter }) {
               retryAfterMs: retryAfterMsOf(r), // R3-2：429 退避用（其余状态恒 null）
             };
           } else {
-            p = await fetchHtml(url, { ua: settings.userAgent }); // recon fetcher 自带 UA/重定向；accept/referer 为扩展位（recon 静态路径暂不支持，忽略不报错）
+            // P50：accept 扩展位消费——静态主路径透传 fetchHtml（内部 timedFetch headers 组装），无 accept 时形状不变
+            p = await fetchHtml(url, { ua: settings.userAgent, ...(accept ? { accept } : {}) });
           }
         }
         if (p.status >= 400) throw new HttpError(p.status, `HTTP ${p.status} ${url}`, url, { retryAfterMs: p.status === 429 ? p.retryAfterMs : null });
@@ -282,6 +285,8 @@ function buildFetchCtx({ params, limiter }) {
       noteNotChallenge();
       HostRateLimiter.noteOk(url); // R3-2：成功即归零该 host 的 429 连发计数
       const out = { kind: 'html', html: page.html, status: page.status, finalUrl: page.finalUrl || url };
+      // P50：响应 Content-Type 透出——siteCrawl 原生 MD 协商命中判定依据（未协商时照旧缺席）
+      if (page.contentType) out.contentType = page.contentType;
       if (page.cookieHeader) out.cookieHeader = page.cookieHeader; // 渲染会话 cookie 供图片鉴权（飞书场景）
       // A-17①：条件校验凭据透出（304/200 裁决后调用方记侧车账本用）
       if (page.etag) out.etag = page.etag;

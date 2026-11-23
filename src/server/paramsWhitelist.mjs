@@ -11,7 +11,7 @@ export const PARAM_NUM = ['concurrency', 'targetConcurrency', 'retries', 'retryB
 // 覆盖全局 wpAutoPublish，未设置沿用全局，全局默认 false）。
 // B-16②：revalidate（A-17 条件重校验的默认关开关）、rawHtml（A-20 原文存证开关）键名先行加白——
 // 键入白无害（引擎消费点由 A 桶联动落地前，仅多透传一个无人读取的布尔字段）。
-export const PARAM_BOOL = ['noImages', 'autoTune', 'secretsScan', 'autoPublish', 'revalidate', 'rawHtml'];
+export const PARAM_BOOL = ['noImages', 'autoTune', 'secretsScan', 'autoPublish', 'revalidate', 'rawHtml', 'nativeMarkdown'];
 // robots/sitemap/翻页接线（字符串参数）：robotsMode 任务级三态覆盖全局 robotsMode；sitemapUrl 显式指定
 // sitemap 导入源（siteCrawl.plan 消费，仅导入不跟随）。
 export const PARAM_STR = ['robotsMode', 'sitemapUrl'];

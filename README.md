@@ -134,6 +134,7 @@ docker compose up -d --build
 | `browserPoolSize` | `1` | SPA渲染并发（1–8） |
 | `robotsMode` | `log` | `log` / `enforce` / `off` |
 | `paginationBudget` | `100` |分页展开预算，`0` =关闭 |
+| `nativeMarkdown` | `false` |站点抓取原生 Markdown 直采：章节请求带 `Accept: text/markdown` 协商，命中（WP 协商插件 / Cloudflare 等）免转换直采，未命中回退现有管线（任务参数 `nativeMarkdown` 可覆盖） |
 | `autoTuneEnabled` | `true` |任务完成后按异常自动调参（无 Key静默降级） |
 | `wpSiteUrl` / `wpUsername` / `wpAppPassword` |空 | WordPress连接三元组 |
 | `wpDefaultStatus` | `draft` | `draft` / `publish` / `private` / `pending` |

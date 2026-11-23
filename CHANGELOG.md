@@ -1,7 +1,47 @@
 # CHANGELOG
 
 > 只追加，不修改历史记录。条目格式：日期 | 改动类型 | 受影响文件 | 变更详情。
-> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.1.2）。
+> 版本号与 `VERSION` 文件、`package.json` 保持一致（当前 v0.2.0）。
+
+## [v0.2.0] 2026-11-23 · 站点原生 Markdown 内容协商（P50 落地）
+
+类型：新功能（opt-in 默认关，默认路径零漂移；无新增依赖）
+
+### ① 功能内容
+
+站点抓取通道支持原生 Markdown 直采：开启后章节请求携带 `Accept: text/markdown` 内容协商头，
+站点（WordPress.org / 自建 WP 装协商插件 / Cloudflare「Markdown for Agents」/ Framer 等）命中时
+直接采用服务端原生 Markdown——跳过 HTML→MD 五因子转换与保真风险，抓取体积约降 1/3；未命中
+自动回退现有 HTML 管线。端点证据实测与竞品空白确认见
+`docs/同类项目调研与可借鉴要点清单-[V0.1.0]-[20261117].md` P50 与
+`docs/技术设计-站点原生Markdown内容协商-V1.0-20261123.md`。
+
+### ② 实现要点（按设计 4 卡）
+
+- **配置链**：全局键 `nativeMarkdown`（bool，默认 `false`，参数中心「采集引擎」卡勾选）+
+  任务参数 `nativeMarkdown`（`PARAM_BOOL` 白名单；任务级 true/false 强制覆盖全局）。
+- **请求协商**：`siteCrawl.download` 与 prepare 条件 GET 同带协商 Accept（etag/lastModified 与
+  MD 资源一致，revalidate 裁决不漂移）；`pipeline.get` 消费 `accept` 扩展位（cookie/条件分支
+  headers 注入 + 无 cookie 分支经 `fetchHtml` 新增 accept 位透传 timedFetch），响应
+  `Content-Type` 透出供命中判定。渲染分支不协商（浏览器 Accept 不可控）。
+- **命中直采**：跳过 converter 直写章节；WP.org 式元数据头（Title/Author/Published）转写为本仓
+  front-matter（author/date 走既有 meta 链）；`contentVersion` 记 `nmd1-<sha1>`（发布 dedupe
+  兼容）；`rawHtml=MD 本体`——条件 GET 账本指向 MD 资源本体。
+- **回退语义**：协商响应 5xx/超时 → 同 URL 普通 HTML 重取一次（`stats.nativeMdFallbacks`）；
+  声称 MD 但无结构特征（坏协商实现）→ 同回退；403/404 语义冻结（空正文口径，不回退）。
+- **完整性**：原生 MD 章节 `content_fidelity` 因无 HTML 源自动零动作（既有守卫），记录条数/
+  必需字段/分页校验照常；`stats.nativeMdHits/nativeMdFallbacks` additive 落台账。
+
+### ③ 验证结论
+
+- 新增 `tests/unit-native-md.mjs`（6 例）：默认关零漂移（请求不带协商头）/ 命中直采（元数据
+  转写 + nmd1 指纹 + front-matter 落盘）/ 坏协商回退 / 5xx 回退 / 403 语义冻结 / revalidate
+  交互透传——全部通过。
+- 全量门禁：selftest ✓、冒烟 ✓、unit 七套件链 ✓、全部 unit 直跑零失败（含 golden/converter）✓、
+  e2e 五套件 ✓（18 pass / 0 fail / 1 既有 LLM-key blocked）。
+- 测试机 Docker 部署实测：开启 `nativeMarkdown` 后对 WordPress.org 文档页真实采集——命中协商
+  直采（`stats.nativeMdHits` ≥1、产物为原生 MD），`/api/health` version=0.2.0，fixture 离线
+  链路 0 失败。
 
 ## [v0.1.2] 2026-11-22 · 环境变量模板死键清理 + 完整性契约注记收口
 

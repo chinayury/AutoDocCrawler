@@ -42,6 +42,7 @@ export const DEFAULTS = {
   // —— robots/sitemap/翻页接线（仅站点抓取链路生效；api/kb/repo 三通道不受 robots 约束）——
   robotsMode: 'log',     // robots.txt 遵循模式：log 仅记事件不改变行为（默认，零回归）| enforce 禁止即跳过 | off 完全不请求
   paginationBudget: 100, // 目录抽取后列表页分页自动展开预算（页数上限；0=关闭；任务参数 paginationBudget 可覆盖）
+  nativeMarkdown: false, // P50：站点抓取章节请求带 Accept: text/markdown 协商，命中原生 MD 免转换直采（默认关=零漂移；任务参数 nativeMarkdown 可覆盖）
   // —— 发布渠道（WordPress + MinIO 图床；详见 src/publisher/）——
   wpSiteUrl: '',             // WordPress 站点根 URL（如 http://blog.example.com），空=未启用
   wpUsername: '',            // WP 登录名（建议专用账号）
@@ -125,6 +126,7 @@ const SCHEMA = {
   // robots/sitemap/翻页接线（values 枚举由 setConfig 的 string 分支校验）
   robotsMode:       { type: 'string',  allowEmpty: false, mask: false, values: ['log', 'enforce', 'off'] },
   paginationBudget: { type: 'int',     min: 0, max: 10000,    mask: false },
+  nativeMarkdown:   { type: 'bool',    mask: false },
   // 发布渠道（WordPress + MinIO 图床）；wpAppPassword/minioSecretKey 随 MASK_KEYS 自动加密落盘+脱敏回显
   wpSiteUrl:        { type: 'string',  allowEmpty: true,  mask: false },
   wpUsername:       { type: 'string',  allowEmpty: true,  mask: false },
