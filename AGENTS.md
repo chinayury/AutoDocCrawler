@@ -57,7 +57,7 @@ node run.mjs --selftest # 自检
 
 ## 代码智能（先查图，再读文件）
 
-本仓有 CodeGraph索引（`.codegraph/`，125文件 /3461节点）。改动前先查图，别一上来就 grep全仓：
+本仓有 CodeGraph索引（`.codegraph/`，126文件 /3484节点）。改动前先查图，别一上来就 grep全仓：
 
 ```bash
 codegraph context "<任务描述>" #相关符号 +代码块，一次拿到上下文
