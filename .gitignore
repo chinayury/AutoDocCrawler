@@ -37,5 +37,8 @@ docs-archive/
 # Python 字节码缓存（deploy69 脚本运行残留）
 __pycache__/
 
+# 维护任务执行日志（Codex 执行器转录，本机留存不入库）
+scripts/maintenance/logs/
+
 # ZCode 工作流草稿与运行残留（本机工具产物）
 .zcode/
