@@ -47,7 +47,7 @@ src/core/ L2工具：log / naming / manifest / paths / secrets
 src/config/ L1配置：config（运行时快照）/ configStore（持久化、脱敏、可选加密）
 ```
 
-分层规则：上层只调下层；`core`仅依赖 Node内置；`db`是唯一 `node:sqlite`触点；`crawler` / `channels`零静态触库；暂停、续跑、租约语义只存在于 `engine/`。完整设计见 [docs/arch-spec-v0.1.0.md](docs/arch-spec-v0.1.0.md)。
+分层规则：上层只调下层；`core`仅依赖 Node内置；`db`是唯一 `node:sqlite`触点；`crawler` / `channels`零静态触库；暂停、续跑、租约语义只存在于 `engine/`。完整设计见 [文档索引中的架构规格](docs/README.md)。
 
 ## 目录
 
@@ -116,7 +116,7 @@ docker compose up -d --build
 - 生产部署务必在 compose的 `environment`（或宿主机 `.env`）中设置 `CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`；否则敏感字段明文落盘
 - 经域名或反向代理访问后台时设置 `ADMIN_ALLOWED_HOSTS`，并配置受信代理白名单 `trustedProxy`（`data/config.json` 配置键；当前管理台页面未提供该输入项，见 docs/deployment.md §六）
 
-完整步骤、全部配置项与故障排查见 [docs/deployment.md](docs/deployment.md) 与 [docs/环境部署教程-[V0.1.0]-[20261117].md](docs/环境部署教程-[V0.1.0]-[20261117].md)。
+完整步骤、全部配置项与故障排查见 [docs/deployment.md](docs/deployment.md) 与 [文档索引中的环境部署教程](docs/README.md)。
 
 ## 配置
 
@@ -168,7 +168,7 @@ docker compose up -d --build
 
 ## 安全
 
-v0.1.0发布前完成全量回归、依赖扫描与15项 HTTP渗透探测，**未发现 CRITICAL / HIGH漏洞**；已核实 SQL注入、鉴权绕过、路径穿越、SSRF、信息泄露、逻辑绕过六类攻击面均有防线。2026-11-17 增量复查与加固（会话 token 摘要入库、受信代理 XFF 右起解析、登录锁定延迟惩罚、发布助手凭据回显脱敏等）与残余风险、部署建议，均见 [docs/安全审查报告-[V0.1.0]-[20261117].md](docs/安全审查报告-[V0.1.0]-[20261117].md)。
+项目在首次发布前完成全量回归、依赖扫描与15项 HTTP渗透探测，**未发现 CRITICAL / HIGH漏洞**；已核实 SQL注入、鉴权绕过、路径穿越、SSRF、信息泄露、逻辑绕过六类攻击面均有防线。2026-11-17 增量复查与加固（会话 token 摘要入库、受信代理 XFF 右起解析、登录锁定延迟惩罚、发布助手凭据回显脱敏等）与残余风险、部署建议，均见 [文档索引中的安全审查报告](docs/README.md)。
 
 交付前建议动作：
 
@@ -179,23 +179,4 @@ v0.1.0发布前完成全量回归、依赖扫描与15项 HTTP渗透探测，**�
 
 ## 文档
 
-|文档 |内容 |
-|---|---|
-| [docs/项目介绍-[V0.1.0]-[20261117].md](docs/项目介绍-[V0.1.0]-[20261117].md) |项目定位、能力总览、结构、质量基线 |
-| [docs/环境部署教程-[V0.1.0]-[20261117].md](docs/环境部署教程-[V0.1.0]-[20261117].md) |环境要求、安装、启动（含守护模式）、Docker、发布渠道配置、验证与排障 |
-| [docs/功能使用说明-[V0.1.0]-[20261117].md](docs/功能使用说明-[V0.1.0]-[20261117].md) |五页签操作、发布中心、采集参数、CLI、常见问题（最终整合版） |
-| [docs/deployment.md](docs/deployment.md) |环境要求、安装、配置项、启动、Docker、反代、升级与回滚、故障排查 |
-| [docs/usage.md](docs/usage.md) | CLI、管理后台五页签、四通道、任务操作、发布、归档、API与任务参数 |
-| [docs/版本迭代说明-[V0.1.0]-[20261117].md](docs/版本迭代说明-[V0.1.0]-[20261117].md) |版本口径、迭代轮次与定版内容汇总 |
-| [docs/BUG修复清单-[V0.1.0]-[20261117].md](docs/BUG修复清单-[V0.1.0]-[20261117].md) |BUG修复明细（R 系列，含验证结论） |
-| [docs/功能优化与新增日志-[V0.1.0]-[20261117].md](docs/功能优化与新增日志-[V0.1.0]-[20261117].md) |功能优化与新增明细（T/P 系列） |
-| [docs/安全审查报告-[V0.1.0]-[20261117].md](docs/安全审查报告-[V0.1.0]-[20261117].md) |安全审计、渗透测试结论与残余风险、部署建议 |
-| [docs/同类项目调研与可借鉴要点清单-[V0.1.0]-[20261117].md](docs/同类项目调研与可借鉴要点清单-[V0.1.0]-[20261117].md) |四轮同类项目调研全量留痕：49 条借鉴点（24 条已实施） |
-| [docs/arch-spec-v0.1.0.md](docs/arch-spec-v0.1.0.md) |架构规格：五层七目录、接口契约（F-xx 编号定义见 iteration-plan） |
-| [docs/scheduled-publish-design.md](docs/scheduled-publish-design.md) |定时发布策略设计（已落地，含策略语义与游标设计） |
-| [docs/技术设计-站点原生Markdown内容协商-V1.0-20261123.md](docs/技术设计-站点原生Markdown内容协商-V1.0-20261123.md) |原生 MD 内容协商设计（实测证据 + 协商/回退/指纹语义，实施待排期） |
-| [docs/需求规格-发布助手本地图片转存-V1.0-20261111.md](docs/需求规格-发布助手本地图片转存-V1.0-20261111.md) / [docs/技术设计-发布助手本地图片转存-V1.0-20261111.md](docs/技术设计-发布助手本地图片转存-V1.0-20261111.md) |本地图转存需求与技术设计（已落地） |
-| [docs/开发日志.md](docs/开发日志.md) |开发过程问题闭环记录（现象→根因→解决方案） |
-| [CHANGELOG.md](CHANGELOG.md) |变更台账（v0.1.0 基线起记录，只追加） |
-
-历史过程文档（旧日期版交付文档、迭代日志、旧测试报告等）已在 2026-11-18 v0.1.0 基线重置时清理，完整备份见仓库外「AutoDocCrawler-重置前备份-20261118_054739.zip」；`docs/` 仅另保留两份历史基线（`iteration-plan-v0.1.0.md`＝F-xx 编号定义源、`security-review-v0.1.0.md`＝S 系安全评审基线），文中引用的已清理过程档可在该备份包中查阅。
+[部署教程](docs/deployment.md) · [使用说明](docs/usage.md) · [架构、安全与历史文档索引](docs/README.md) · [变更记录](CHANGELOG.md)

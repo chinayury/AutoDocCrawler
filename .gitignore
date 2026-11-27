@@ -39,3 +39,11 @@ __pycache__/
 
 # ZCode 工作流草稿与运行残留（本机工具产物）
 .zcode/
+
+# 本地构建产物与配置
+build/
+dist/
+release/
+target/
+.cache/
+config.json

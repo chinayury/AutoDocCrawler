@@ -15,3 +15,16 @@ targets/
 !*.env.example
 *-secrets/
 docs-archive/
+
+# 本地构建产物与配置
+build/
+dist/
+release/
+target/
+.cache/
+config.json
+.git/
+.claude/
+.codegraph/
+__pycache__/
+scripts/deploy69/*.tar.gz

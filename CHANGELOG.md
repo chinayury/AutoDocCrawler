@@ -191,3 +191,11 @@
   156/0、`test:wp-assistant` 82/0、`test:r2-borrow` 36/0、全部 `tests/unit-*.mjs` + a4/a5 直跑
   零失败（含 converter-golden）、`e2e-gate` 五套件 exit=0（汇总 18 pass / 0 fail / 1 blocked，
   blocked 为 `t19-llm-blocked` 无 LLM key 的既有项，非失败）。
+
+## [v0.2.2] 2026-11-27 · 部署验证与源码包
+
+- 修复构建或部署检查失败仍返回成功的问题。健康检查校验运行版本，离线抓取验收读回任务台账和 Markdown 正文。
+- 源码包使用发布版本命名，同时提供 Windows ZIP 与 Linux tar.gz。打包过程排除历史归档，解压后逐文件校验内容。
+- 项目文档经稳定索引导航。应用接口、配置和数据格式兼容上一版本。
+- SSH 部署与探测共用指定测试主机及已登记主机公钥的检查。Windows 检出保持 golden 预期文件的 LF 换行。
+- 验证通过：单元链路 550 项、发布 156 项、发布助手 208 项、R2 36 项、转换 28 项。

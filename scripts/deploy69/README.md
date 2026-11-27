@@ -8,10 +8,20 @@ AutoDocCrawler 到内网测试服务器（<test-server>，root，`/opt/autodoc-c
 python scripts/deploy69/probe69.py            # 只读探测：连接、Docker、既有部署、端口、磁盘内存
 python scripts/deploy69/deploy69.py prep      # 阶段1：上传部署包 → sha256 校验 → 解包 → 保留 .env → 放行防火墙
 python scripts/deploy69/deploy69.py build     # 阶段2：docker compose up -d --build（约 5-10 分钟）
-python scripts/deploy69/deploy69.py verify    # 阶段3：容器状态 / 健康检查 / 首页 / selftest / fixture 端到端 / 外网口
+python scripts/deploy69/deploy69.py verify    # 阶段3：容器、HTTP 探针、依赖自检、隔离 fixture
 ```
 
+在待部署版本的工作区重建部署包后，依次运行三个阶段并检查退出码。构建失败时，可在测试机的 `/opt/autodoc-crawler` 下运行 `docker compose build doc-crawler` 查看构建错误。
+
+`verify` 使用本机 `package.json` 和 `VERSION` 确定期望版本，并检查以下条件。任一检查失败即以非零状态退出。
+
+- Compose 服务正在运行。测试机的环回地址和内网地址均须返回 HTTP 200，健康响应的版本须符合期望，`ok`、`db` 和 `engine` 均须为布尔值 `true`。管理首页须返回 HTTP 200。
+- 运行中的服务容器执行 `node run.mjs --selftest` 成功。
+- 使用该容器实际运行的镜像创建一次性容器，仅保留环回网络，不挂载部署目录。运行离线 fixture 后检查新生成的台账和 Markdown 正文，预期为 3 个栏目、7 个章节、零失败。容器退出时 Docker 自动回收其测试数据。
+
 ## 访问方式（二选一）
+
+部署和探测均限定目标为 `root@<test-server>:22`。两种认证方式均从本机 `~/.ssh/known_hosts` 校验服务器公钥。首次连接时，先从测试机控制台或管理员处核对 SSH 主机公钥指纹，再使用 OpenSSH 登录保存匹配的记录。服务器公钥变更时，需按相同方式核实新指纹并更新本机记录。
 
 ### A. SSH 公钥免密（推荐，一次性）
 
@@ -38,7 +48,7 @@ $env:UNIGATE_SSH_PASSWORD = "<密码>"; python scripts/deploy69/deploy69.py prep
 
 - 凭据源文件路径一律经 `ADC_DEPLOY_CREDS` 环境变量提供（指向用户本机的凭据配置文件；路径与内容均不硬编码、不回显、不入库）。
 - 凭据源只需含 `HOST` / `USER` 两个字面量（<test-server> / root）；密码优先读该文件的 `PASS`/`PASSWORD`，缺省回退 `UNIGATE_SSH_PASSWORD` 环境变量。
-- **取值格式**：`grab()` 用正则 `^NAME\s*=\s*["']([^"']+)["']` 提取，故必须写成 `HOST = "<test-server>"`（**带引号**，等号两侧空格不限）；裸 `HOST=<test-server>` 不匹配会静默取空值。文件不存在时脚本直接 `FileNotFoundError`。
+- `HOST = "<test-server>"` 与 `USER = "root"` 各占一行，值需带引号。目标或账号缺失、不匹配时，脚本在连接前退出。
 - 纯密钥免密场景：凭据源只写 `HOST` / `USER` 两行即可，无需 `PASS`/`PASSWORD`（paramiko 自动回退公钥）。
 
 ## 重建部署包
