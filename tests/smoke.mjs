@@ -7,7 +7,7 @@
 // 隔离：子进程运行于 data/tmp-smoke/ 下的项目沙箱副本（DB=沙箱/data/app.db、产物=沙箱/output/），
 //   不污染真实 data/app.db 与 output/；node_modules 经目录树上溯解析；零外部网络（仅 127.0.0.1 环回）。
 // 运行：node tests/smoke.mjs（入口自判 main）；进程退出码非 0 即失败。轮询均带超时与清晰断言消息。
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { cp, mkdir, rm } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -83,12 +83,15 @@ async function waitReady(label = 'admin 服务就绪', timeoutMs = 30000) {
 
 async function stopChild(child) {
   if (!child || child.exitCode !== null || child.signalCode !== null) return;
-  child.kill(); // Windows 下等价 TerminateProcess，模拟进程崩溃（非优雅退出）
-  await Promise.race([new Promise(r => child.once('exit', r)), delay(5000)]);
-  if (child.exitCode === null && child.signalCode === null) {
-    try { spawn('taskkill', ['/PID', String(child.pid), '/F', '/T'], { stdio: 'ignore' }); } catch {}
-    await delay(1000);
+  const exited = new Promise(resolve => child.once('exit', resolve));
+  // 崩溃恢复用例需要立即中断；Linux 的 SIGTERM 会触发服务的优雅收尾。
+  child.kill('SIGKILL');
+  await Promise.race([exited, delay(5000)]);
+  if (child.exitCode === null && child.signalCode === null && process.platform === 'win32') {
+    spawnSync('taskkill', ['/PID', String(child.pid), '/F', '/T'], { stdio: 'ignore', timeout: 5000 });
+    await Promise.race([exited, delay(1000)]);
   }
+  if (child.exitCode === null && child.signalCode === null) throw new Error('冒烟子进程未按时退出');
 }
 
 // ===== 主流程 =====
