@@ -40,7 +40,6 @@
 | `public/admin.html` | admin 单页界面 |
 | `tests/` | `smoke.mjs`、`unit-*.mjs`、`e2e/*`、`golden/*`、`bench.mjs` |
 | `fixture-site/` | 本地测试站点 |
-| `scripts/maintenance/` | 每日维护任务执行器（Windows 计划任务「AutoDocCrawler 每日维护」每日 23:05 → Codex 非交互执行；安装/查询/卸载见目录内 README） |
 
 ## 验证命令（唯一可信的成功信号）
 
