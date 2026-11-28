@@ -63,6 +63,39 @@ await test('sitemapindex: isIndex=true，children 仅本层 loc（lastmod 忽略
   assert.equal(r.truncated, false, 'truncated');
 });
 
+await test('图片扩展: 页面地址和修改日期取自 url 的直接子元素', () => {
+  const doc = '<urlset xmlns:image="http://www.google.com/schemas/sitemap-image/1.1">'
+    + '<url><loc>/guide</loc><lastmod>2026-05-01</lastmod>'
+    + '<image:image><image:loc>/cover.png</image:loc><image:lastmod>2025-01-01</image:lastmod></image:image></url>'
+    + '<url><loc>/next</loc></url></urlset>';
+  assert.deepEqual(parseSitemapXml(doc).urls, [
+    { loc: '/guide', lastmod: '2026-05-01' }, { loc: '/next', lastmod: null },
+  ]);
+});
+
+await test('图片扩展: 没有页面 loc 的条目不占用 URL 配额', () => {
+  const doc = '<urlset><url><image:image><image:loc>/only.png</image:loc></image:image></url>'
+    + '<url><loc>/page</loc></url></urlset>';
+  assert.deepEqual(parseSitemapXml(doc, { maxUrls: 1 }), {
+    urls: [{ loc: '/page', lastmod: null }], children: [], isIndex: false, truncated: false,
+  });
+});
+
+await test('索引扩展: 嵌套 loc 和 sitemap 不替换或添加子地图', () => {
+  const doc = '<sitemapindex><sitemap><loc>/docs.xml</loc>'
+    + '<ext:meta><ext:loc>/image.xml</ext:loc></ext:meta></sitemap>'
+    + '<ext:meta><sitemap><loc>/other.xml</loc></sitemap></ext:meta></sitemapindex>';
+  assert.deepEqual(parseSitemapXml(doc).children, ['/docs.xml']);
+});
+
+await test('扩展中的 url 与容器不计为根条目，也不改变文档类型', () => {
+  const doc = '<urlset><url><loc>/real</loc><ext:meta><url><loc>/inner</loc></url></ext:meta></url>'
+    + '<ext:meta><sitemapindex/><url><loc>/outer</loc></url></ext:meta></urlset>';
+  assert.deepEqual(parseSitemapXml(doc), {
+    urls: [{ loc: '/real', lastmod: null }], children: [], isIndex: false, truncated: false,
+  });
+});
+
 await test('双根混排: 首个容器定模式，isIndex 按 sitemapindex 出现判定', () => {
   const doc = '<urlset><url><loc>http://example.com/u</loc></url></urlset>'
     + '<sitemapindex><sitemap><loc>http://example.com/s</loc></sitemap></sitemapindex>';

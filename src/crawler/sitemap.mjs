@@ -5,7 +5,7 @@
 //     urls      [{ loc, lastmod }] —— <urlset> 的 <url><loc>；lastmod 缺省 null；
 //                                  数量上限 maxUrls（默认 500），超出只置 truncated=true 不再收录
 //     children  [string]           —— <sitemapindex> 的 <sitemap><loc>（本模块不递归抓取，children 不设上限）
-//     isIndex   boolean            —— 文本中出现 <sitemapindex> 即 true
+//     isIndex   boolean            —— 顶层容器中出现 <sitemapindex> 即 true
 //     truncated boolean            —— 仅表达 maxUrls 上限截断；输入物理截断以「空结构」表达（一词一义，
 //                                    避免与调用方自行做的响应体大小截断语义混淆）
 //   opts 可选 { maxUrls = 500, base = '' }：base 仅在 loc 为相对地址时生效，解析为绝对 URL
@@ -101,10 +101,10 @@ export function parseSitemapXml(text, opts = {}) {
     s = s.trim(); // 首尾空白
     if (!s) return empty();
 
-    let mode = null;        // 首个容器标签定模式：'index' | 'urls'（先到先得，其后容器不改写）
-    let modeSet = false;
-    let isIndex = false;    // 出现 <sitemapindex> 即真（与容器出现顺序无关）
-    let rootDepth = 0;      // 容器开/闭配平：开 +1 闭 -1，结束时非 0 → 截断或错配，整份作废
+    let firstRoot = null;   // 双根容错：首个容器定模式，之后仅收同类容器的条目
+    let root = null;        // 当前顶层容器
+    let isIndex = false;
+    let depth = 0;          // 容器 → 条目 → 字段各占一层；更深的扩展标签不参与解析
     let cur = null;         // 当前条目 { kind: 'sitemap' | 'url', loc, lastmod }
     let target = null;      // 正在收集文本的字段：'loc' | 'lastmod' | null
     let buf = '';
@@ -134,44 +134,42 @@ export function parseSitemapXml(text, opts = {}) {
     };
 
     const onOpen = (raw) => {
+      depth++;
       const local = localName(raw);
-      if (local === 'sitemapindex' || local === 'urlset') {
-        if (!modeSet) { mode = local === 'sitemapindex' ? 'index' : 'urls'; modeSet = true; }
-        rootDepth++;
+      if (depth === 1 && (local === 'sitemapindex' || local === 'urlset')) {
+        root = local;
+        firstRoot ??= root;
         if (local === 'sitemapindex') isIndex = true;
-      } else if (local === 'sitemap') {
-        if (mode === 'index') cur = { kind: 'sitemap', loc: '' };
-      } else if (local === 'url') {
-        if (mode === 'urls') cur = { kind: 'url', loc: '', lastmod: null };
-      } else if (local === 'loc') {
-        if (cur) { target = 'loc'; buf = ''; }
-      } else if (local === 'lastmod') {
-        if (cur && cur.kind === 'url') { target = 'lastmod'; buf = ''; } // children 只收 loc，不收 lastmod
+      } else if (depth === 2 && root === firstRoot) {
+        if ((root === 'urlset' && local === 'url') || (root === 'sitemapindex' && local === 'sitemap')) {
+          cur = { kind: local, loc: '', lastmod: null };
+        }
+      } else if (depth === 3 && cur && (local === 'loc' || (local === 'lastmod' && cur.kind === 'url'))) {
+        target = local;
+        buf = '';
+      } else if (target) {
+        target = null; // loc 和 lastmod 是纯文本字段；嵌套元素中的文本不能构成字段值
       }
-      // 其余标签一律忽略；未知元素不影响正在收集的字段（注释/CDATA 由扫描器直接处理）
     };
 
     const onClose = (raw) => {
       const local = localName(raw);
-      if (local === 'urlset' || local === 'sitemapindex') {
-        rootDepth--; // 容器闭合：配平计数（多于开的杂散闭合同样算错配）
-      } else if (local === 'loc') {
-        if (target === 'loc' && cur) { cur.loc = buf.trim(); target = null; buf = ''; }
-      } else if (local === 'lastmod') {
-        if (target === 'lastmod' && cur) { cur.lastmod = buf.trim() || null; target = null; buf = ''; }
-      } else if (local === 'url') {
-        if (cur && cur.kind === 'url') {
+      if (depth === 3 && target) {
+        if (local === target) cur[target] = buf.trim() || (target === 'loc' ? '' : null);
+        target = null;
+        buf = '';
+      } else if (depth === 2 && cur) {
+        if (local === cur.kind && cur.loc) {
           const loc = resolveLoc(cur.loc);
-          if (loc) pushUrl(loc, cur.lastmod); // 无 loc 的残缺条目直接丢弃
-          cur = null; target = null; buf = ''; // loc/lastmod 未正常闭合 → 一并作废（严格收口）
+          if (local === 'url') pushUrl(loc, cur.lastmod);
+          else pushChild(loc);
         }
-      } else if (local === 'sitemap') {
-        if (cur && cur.kind === 'sitemap') {
-          const loc = resolveLoc(cur.loc);
-          if (loc) pushChild(loc);
-          cur = null; target = null; buf = '';
-        }
+        cur = null;
+      } else if (depth === 1 && root) {
+        if (local !== root) broken = true;
+        root = null;
       }
+      if (--depth < 0) broken = true;
     };
 
     const feedText = (chunk, isCdata) => {
@@ -225,7 +223,7 @@ export function parseSitemapXml(text, opts = {}) {
     }
 
     // 物理截断（标记/CDATA/注释/PI 未闭合）或根容器开闭不配平 → 一律空结构（契约第 3 条）
-    if (broken || rootDepth !== 0) return empty();
+    if (broken || depth !== 0) return empty();
     return { urls, children, isIndex, truncated };
   } catch {
     // 任何未预期异常都不得外抛（契约第 3 条：一律返回空结构）
