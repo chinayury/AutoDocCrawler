@@ -587,6 +587,7 @@ main().then(async () => {
   const failed = results.filter(r => r.status === 'fail').length;
   const blocked = results.filter(r => r.status === 'blocked').length;
   for (const r of results) {
+    console.log(`CASE-RESULT ${JSON.stringify({ id: r.id, status: r.status })}`);
     if (r.status === 'fail') console.log(`✗ ${r.id} ${r.name}\n    ${String(r.actual).split('\n').join('\n    ')}`);
     if (r.status === 'blocked') console.log(`⊘ ${r.id} ${r.name}\n    ${String(r.actual).split('\n').join('\n    ')}`);
   }
@@ -600,7 +601,7 @@ main().then(async () => {
   const outPath = join(resultDir, 'results.json');
   await writeFile(outPath, JSON.stringify({ sandboxRoot: sb.root, adminPort: ADMIN_PORT, fixturePort: FIXTURE_PORT, adminState, fixtureState, portClosed, cases: results }, null, 2), 'utf8');
   console.log(`结果已写入 ${outPath}`);
-  process.exit(failed > 0 ? 1 : 0);
+  process.stdout.write('', () => process.exit(failed > 0 ? 1 : 0));
 }).catch(e => {
   console.error('测试器异常退出：', e?.stack || e);
   if (sb) { try { sb.stopAdmin().catch(() => {}); } catch {} try { sb.stopFixture().catch(() => {}); } catch {} }

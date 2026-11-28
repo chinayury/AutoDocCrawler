@@ -667,7 +667,11 @@ async function main() {
   const n = { pass: 0, fail: 0, blocked: 0 };
   for (const r of results) n[r.status]++;
   console.log(`\n════ 汇总：共 ${results.length} 用例，pass=${n.pass} fail=${n.fail} blocked=${n.blocked}，耗时 ${Math.round((Date.now() - t0) / 1000)}s ════`);
-  for (const r of results) console.log(`  ${r.status.toUpperCase().padEnd(6)} ${r.id} ${r.name}${r.status === 'fail' ? `（severity=${r.severity}）：${r.actual.slice(0, 160)}` : ''}`);
+  for (const r of results) {
+    console.log(`  ${r.status.toUpperCase().padEnd(6)} ${r.id} ${r.name}${r.status === 'fail' ? `（severity=${r.severity}）：${r.actual.slice(0, 160)}` : ''}`);
+    console.log(`CASE-RESULT ${JSON.stringify({ id: r.id, status: r.status })}`);
+  }
+  return n.fail > 0 ? 1 : 0;
 }
 
 // 看门狗：10.5 分钟强制收尾（杀树 + 打印已完成的用例）
@@ -679,7 +683,7 @@ const watchdog = setTimeout(async () => {
 }, 10.5 * 60 * 1000);
 watchdog.unref?.();
 
-main().then(() => process.exit(0)).catch(async e => {
+main().then(code => process.stdout.write('', () => process.exit(code))).catch(async e => {
   console.error('\n✗ 运行器异常：', e);
   try { if (sb) { await sb.stopAdmin(); await sb.stopFixture(); } } catch {}
   process.exit(1);

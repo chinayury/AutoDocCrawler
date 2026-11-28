@@ -375,6 +375,7 @@ function printSummary() {
   const blocked = results.filter(r => r.status === 'blocked').length;
   console.log('\n══════ 配置管理域测试结果 ══════');
   for (const r of results) {
+    console.log(`CASE-RESULT ${JSON.stringify({ id: r.id, status: r.status })}`);
     const tag = r.status === 'pass' ? '\x1b[32m✓' : r.status === 'blocked' ? '\x1b[33m◌' : '\x1b[31m✗';
     console.log(`${tag} ${r.id} [${r.type}] ${r.name}\x1b[0m`);
     console.log(`    预期：${r.expected}`);
@@ -432,8 +433,7 @@ async function main() {
   try { const r = await fetch(sb.baseUrl + '/', { signal: AbortSignal.timeout(2000) }); portClosed = r.status !== 200; } catch { portClosed = true; }
   console.log(`[cleanup] stopAdmin=${stopState} stopFixture=${fState} 端口18902已释放=${portClosed} 沙箱目录保留=${sb.root}`);
   if (stopState !== 'stopped') exitCode = 1;
-  setTimeout(() => process.exit(exitCode), 500).unref?.();
-  setTimeout(() => process.exit(exitCode), 500);
+  process.stdout.write('', () => process.exit(exitCode));
 }
 
 main();

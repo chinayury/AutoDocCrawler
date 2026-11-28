@@ -473,5 +473,8 @@ const pass = results.filter(r => r.status === 'pass').length;
 const fail = results.filter(r => r.status === 'fail').length;
 const blocked = results.filter(r => r.status === 'blocked').length;
 console.log(`\n══ 认证与会话：共 ${results.length}，pass=${pass} fail=${fail} blocked=${blocked} ══`);
-for (const r of results) console.log(`  ${r.status.toUpperCase().padEnd(6)} ${r.id} ${r.name}`);
+for (const r of results) {
+  console.log(`  ${r.status.toUpperCase().padEnd(6)} ${r.id} ${r.name}`);
+  console.log(`CASE-RESULT ${JSON.stringify({ id: r.id, status: r.status })}`);
+}
 process.exitCode = fail > 0 ? 1 : 0;
