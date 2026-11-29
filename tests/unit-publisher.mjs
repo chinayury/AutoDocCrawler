@@ -69,6 +69,38 @@ const { parseFrontMatter, mdToBlockHtml, chapterTitle } = await import('../src/p
   ok(html.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && !html.includes('<script>'), 'HTML 注入转义');
 }
 
+{
+  const { convertPage } = await import('../src/crawler/converter.mjs');
+  const paragraph = '<p>示例中的反引号属于命令，请保留原样。使用 <code>``x`</code> 和 <code>a`b</code>。</p>';
+  const { markdown } = await convertPage({ html: '<article>' + paragraph + '</article>', rules: { content: 'article' }, noImages: true });
+  ok(mdToBlockHtml(markdown).includes(paragraph), 'HTML → Markdown → WordPress 保留代码内的反引号');
+  for (const element of [
+    '<strong>Use <code>a`**b</code> here</strong>',
+    '<a href="./docs">Use <code>a`]b</code></a>',
+  ]) {
+    const expected = '<p>以下示例展示如何原样发布 Markdown 标记。' + element + '</p>';
+    const { markdown } = await convertPage({ html: '<article>' + expected + '</article>', rules: { content: 'article' }, noImages: true });
+    ok(mdToBlockHtml(markdown).includes(expected), '嵌套标记往返保真 ' + element);
+  }
+  const cases = [
+    ['`` `x` ``', '<code>`x`</code>', '首尾字面反引号'],
+    ['a    b  `  c  d  `   e', 'a b <code> c  d </code> e', '折叠正文空白，代码两端各去一个填充空格'],
+    ['`   ` 与 `\tx\t`', '<code>   </code> 与 <code>\tx\t</code>', '保留全空格内容和两端制表符'],
+    ['` a` 与 `b `', '<code> a</code> 与 <code>b </code>', '保留单侧空格'],
+    ['用 ``a <&> *x* ` b``', '用 <code>a &lt;&amp;&gt; *x* ` b</code>', '代码按文本转义'],
+    ['从 ``开始 `ok` 后 ```结束', '从 ``开始 <code>ok</code> 后 ```结束', '未匹配的整串原样保留并继续解析'],
+    ['\\``one` 后 ``two``', '`<code>one</code> 后 <code>two</code>', '转义只消耗一个反引号'],
+    ['```从``到`结束``` 后', '<code>从``到`结束</code> 后', '段首先判断围栏 info 中的反引号'],
+    ['前文\n```从``到`结束```\n后文', '前文 <code>从``到`结束</code> 后文', '同一段内的代码不会中断段落'],
+    ['用 `a  \n b`', '用 <code>a    b</code>', '代码内软换行替换为单个空格'],
+    ['[用 ``a`b``](./doc)', '<a href="./doc">用 <code>a`b</code></a>', '链接文字中的行内代码'],
+    ['[文](./a`b "x`y")，![a`b](./i`j "t`u")，``a`b``', '<a href="./a`b" title="x`y">文</a>，<img src="./i`j" alt="a`b" title="t`u"/>，<code>a`b</code>', '链接和图片属性中的反引号按字面输出'],
+  ];
+  for (const [source, body, description] of cases) {
+    eq(mdToBlockHtml(source), '<!-- wp:paragraph -->\n<p>' + body + '</p>\n<!-- /wp:paragraph -->\n', description);
+  }
+}
+
 // ============ 2. minioStore ============
 console.log('\n== minioStore ==');
 const { signRequest, createMinioClient } = await import('../src/publisher/minioStore.mjs');

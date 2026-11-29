@@ -48,39 +48,101 @@ export function parseFrontMatter(md) {
 
 // ===== 行内解析：图片/链接/加粗/斜体/行内码/转义 =====
 // token 化而非嵌套正则回溯：img → link → code → strong → em 逐层收纳，文本节点 esc()。
-function inline(src) {
+const RE_INLINE_IMAGE = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/;
+const RE_LINK_TARGET = /^\(([^)\s]+)(?:\s+"([^"]*)")?\)/;
+
+// 按宽度索引反引号，随后只遍历每个闭定界一次。把完整代码段遮在等长空白后，
+// 让外层强调、链接查找自己的闭定界时跳过代码内的星号和方括号；渲染仍取原文。
+function indexCodeSpans(src) {
+  const byLength = new Map();
+  for (const match of src.matchAll(/`+/g)) {
+    const length = match[0].length;
+    if (!byLength.has(length)) byLength.set(length, []);
+    byLength.get(length).push(match.index);
+  }
+  for (const positions of byLength.values()) positions.reverse();
+  const ends = new Map();
+  const pieces = [];
+  const tokens = /\\[\\`*_{}\[\]()#+\-.!>~|]|!\[|\[|\]|`+/g;
+  let copied = 0;
+  let inLabel = false;
+  for (let token; (token = tokens.exec(src));) {
+    const mark = token[0];
+    const start = token.index;
+    if (mark === '![') {
+      const image = RE_INLINE_IMAGE.exec(src.slice(start));
+      if (image) { tokens.lastIndex = start + image[0].length; continue; }
+      inLabel = true;
+    } else if (mark === '[') {
+      inLabel = true;
+    } else if (mark === ']') {
+      const target = inLabel && RE_LINK_TARGET.exec(src.slice(start + 1));
+      if (target) tokens.lastIndex += target[0].length;
+      inLabel = false;
+    } else if (mark[0] === '`') {
+      const positions = byLength.get(mark.length);
+      while (positions?.length && positions.at(-1) <= start) positions.pop();
+      const close = positions?.at(-1);
+      if (close === undefined) continue;
+      ends.set(start, close);
+      tokens.lastIndex = close + mark.length;
+      pieces.push(src.slice(copied, start), ' '.repeat(tokens.lastIndex - start));
+      copied = tokens.lastIndex;
+    }
+  }
+  pieces.push(src.slice(copied));
+  return { ends, syntax: pieces.join('') };
+}
+
+function inline(src, collapseWhitespace = false) {
   let out = '';
   let i = 0;
   const n = src.length;
+  const spans = src.includes('`') ? indexCodeSpans(src) : null;
+  const syntax = spans?.syntax ?? src;
+  const prose = value => collapseWhitespace ? value.replace(/\s+/g, ' ') : value;
   while (i < n) {
     const ch = src[i];
     // 转义字符：\X → X（turndown 会对 markdown 元字符做反斜杠转义）
     if (ch === '\\' && i + 1 < n && /[\\`*_{}\[\]()#+\-.!>~|]/.test(src[i + 1])) { out += esc(src[i + 1]); i += 2; continue; }
-    // 行内代码：`..`
+    // CommonMark：开闭必须是等长反引号串；两端都带空格且内容并非全空格时，各去掉一个。
     if (ch === '`') {
-      const j = src.indexOf('`', i + 1);
-      if (j > i) { out += `<code>${esc(src.slice(i + 1, j))}</code>`; i = j + 1; continue; }
+      let end = i + 1;
+      while (src[end] === '`') end++;
+      const width = end - i;
+      const close = spans.ends.get(i);
+      if (close === undefined) {
+        out += src.slice(i, end);
+        i = end;
+      } else {
+        let code = src.slice(end, close);
+        if (code.startsWith(' ') && code.endsWith(' ') && /[^ ]/.test(code)) code = code.slice(1, -1);
+        out += `<code>${esc(code)}</code>`;
+        i = close + width;
+      }
+      continue;
     }
     // 图片：![alt](url "title")
     if (ch === '!' && src[i + 1] === '[') {
-      const m = /^!\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/.exec(src.slice(i));
+      const m = RE_INLINE_IMAGE.exec(src.slice(i));
       if (m) {
-        out += `<img src="${escAttr(safeUrl(m[2], { allowDataImage: true }))}" alt="${escAttr(m[1])}"${m[3] ? ` title="${escAttr(m[3])}"` : ''}/>`;
+        out += `<img src="${escAttr(safeUrl(m[2], { allowDataImage: true }))}" alt="${escAttr(prose(m[1]))}"${m[3] ? ` title="${escAttr(prose(m[3]))}"` : ''}/>`;
         i += m[0].length; continue;
       }
     }
     // 链接：[text](url "title")
     if (ch === '[') {
-      const m = /^\[([^\]]*)\]\(([^)\s]+)(?:\s+"([^"]*)")?\)/.exec(src.slice(i));
-      if (m) {
-        out += `<a href="${escAttr(safeUrl(m[2]))}"${m[3] ? ` title="${escAttr(m[3])}"` : ''}>${inline(m[1])}</a>`;
-        i += m[0].length; continue;
+      const end = syntax.indexOf(']', i + 1);
+      const target = end >= 0 && RE_LINK_TARGET.exec(src.slice(end + 1));
+      if (target) {
+        out += `<a href="${escAttr(safeUrl(target[1]))}"${target[2] ? ` title="${escAttr(prose(target[2]))}"` : ''}>${inline(src.slice(i + 1, end), collapseWhitespace)}</a>`;
+        i = end + 1 + target[0].length; continue;
       }
     }
     // 加粗：**..**（优先于斜体判定）
     if (ch === '*' && src[i + 1] === '*') {
-      const j = src.indexOf('**', i + 2);
-      if (j > i + 1) { out += `<strong>${inline(src.slice(i + 2, j))}</strong>`; i = j + 2; continue; }
+      const j = syntax.indexOf('**', i + 2);
+      if (j > i + 1) { out += `<strong>${inline(src.slice(i + 2, j), collapseWhitespace)}</strong>`; i = j + 2; continue; }
     }
     // 斜体：*..* 或 _.._（T21①：`_` 增加词内禁用判定——CommonMark 对 `_` 的词内定界语义：
     // 紧邻字母/数字/下划线的 `_` 不构成强调定界符。最小实现：开栏 `_` 前紧邻词字符、或闭栏
@@ -90,15 +152,20 @@ function inline(src) {
       const isWordChar = c => /[A-Za-z0-9_]/.test(c);
       const opensIntraword = ch === '_' && i > 0 && isWordChar(src[i - 1]);
       if (!opensIntraword) {
-        const j = src.indexOf(ch, i + 1);
+        const j = syntax.indexOf(ch, i + 1);
         const closesIntraword = ch === '_' && j + 1 < n && isWordChar(src[j + 1]);
-        if (j > i + 1 && !closesIntraword) { out += `<em>${inline(src.slice(i + 1, j))}</em>`; i = j + 1; continue; }
+        if (j > i + 1 && !closesIntraword) { out += `<em>${inline(src.slice(i + 1, j), collapseWhitespace)}</em>`; i = j + 1; continue; }
       }
     }
     // 删除线：~~..~~（gfm）
     if (ch === '~' && src[i + 1] === '~') {
-      const j = src.indexOf('~~', i + 2);
-      if (j > i + 1) { out += `<del>${inline(src.slice(i + 2, j))}</del>`; i = j + 2; continue; }
+      const j = syntax.indexOf('~~', i + 2);
+      if (j > i + 1) { out += `<del>${inline(src.slice(i + 2, j), collapseWhitespace)}</del>`; i = j + 2; continue; }
+    }
+    if (collapseWhitespace && /\s/.test(ch)) {
+      out += ' ';
+      do { i++; } while (i < n && /\s/.test(src[i]));
+      continue;
     }
     out += esc(ch);
     i++;
@@ -113,7 +180,7 @@ const block = (name, inner, attrs = '') =>
 function headingHtml(level, text) {
   return block('heading', `<h${level}>${inline(text)}</h${level}>`, `{"level":${level}}`);
 }
-function paragraphHtml(text) { return block('paragraph', `<p>${inline(text)}</p>`); }
+function paragraphHtml(text) { return block('paragraph', `<p>${inline(text, true)}</p>`); }
 function codeHtml(lines, lang) {
   // wp:code 不带语言属性（Gutenberg 原生无此字段），语言以 <code class="language-x"> 提示，编辑器可装语法插件识别
   const cls = lang ? ` class="language-${escAttr(lang)}"` : '';
@@ -191,6 +258,12 @@ const RE_OL = /^(\s*)\d+[.)]\s+(.*)$/;
 const RE_QUOTE = /^ {0,3}>\s?(.*)$/;
 const RE_TABLE_SEP = /^\s*\|?\s*:?-{2,}[-|\s:]*\|.*$/; // 第二行 | --- | --- |（宽松：至少一竖线）
 
+function openingFence(line) {
+  const match = /^\s*(`{3,}|~{3,})(.*)$/.exec(line);
+  if (match && match[1][0] === '`' && match[2].includes('`')) return null;
+  return match;
+}
+
 // ===== 主入口：Markdown 正文 → Gutenberg 块标记串 =====
 export function mdToBlockHtml(md) {
   const lines = String(md ?? '').replace(/\r\n/g, '\n').split('\n');
@@ -206,11 +279,11 @@ export function mdToBlockHtml(md) {
     // （讲解 Markdown 的文档）不再被内层 ``` 提前收栏导致块结构错位。闭合行按 CommonMark
     // 只认围栏本身（可缩进、不可带 info string）。
     {
-      const fm = /^(\s*)(`{3,}|~{3,})(.*)$/.exec(line);
+      const fm = openingFence(line);
       if (fm) {
-        const fchar = fm[2][0];
-        const flen = fm[2].length;
-        const lang = fm[3].trim();
+        const fchar = fm[1][0];
+        const flen = fm[1].length;
+        const lang = fm[2].trim();
         const body = [];
         i++;
         while (i < n) {
@@ -274,14 +347,14 @@ export function mdToBlockHtml(md) {
     while (i < n) {
       const l = lines[i];
       if (!l.trim()) break;
-      if (RE_HEADING.test(l) || RE_HR.test(l) || RE_QUOTE.test(l) || RE_UL.test(l) || RE_OL.test(l) || /^\s*(```|~~~)/.test(l)) break;
+      if (RE_HEADING.test(l) || RE_HR.test(l) || RE_QUOTE.test(l) || RE_UL.test(l) || RE_OL.test(l) || openingFence(l)) break;
       if (l.includes('|') && i + 1 < n && RE_TABLE_SEP.test(lines[i + 1] || '')) break;
       para.push(l);
       i++;
     }
-    const text = para.join(' ').replace(/\s+/g, ' ').trim();
+    const text = para.join(' ').trim();
     // 整段仅一张图 → wp:image；否则段落块
-    const img = imageOnlyParagraph(text);
+    const img = text.startsWith('![') && imageOnlyParagraph(text.replace(/\s+/g, ' '));
     out.push(img || paragraphHtml(text));
   }
   return out.join('\n\n') + '\n';
