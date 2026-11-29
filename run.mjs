@@ -79,8 +79,8 @@ async function main() {
             .finally(() => process.exit(0));
         }
       };
+      // 守护模式没有 HTTP 监听器，空队列靠心跳定时器保持进程存活。
       const timer = setInterval(() => { tick().catch(() => {}); }, DAEMON_TICK_MS);
-      if (typeof timer.unref === 'function') timer.unref();
       await tick(); // 启动即写一次心跳（面板立即见「存活」）
       let shuttingDown = false;
       const shutdown = (sig) => {

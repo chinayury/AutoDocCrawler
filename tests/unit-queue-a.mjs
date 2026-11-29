@@ -1,10 +1,13 @@
 // queue/限流域单测（A-23 注册表空闲驱逐 + A-24 ratePerMinute=0 不限流 + A-27 probeCacheTtl 作用域）
 // 运行：node tests/unit-queue-a.mjs；任一断言失败即以非零码退出。
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
 import { mkdtemp } from 'node:fs/promises';
-import { HostRateLimiter, TokenBucket } from '../src/engine/queue.mjs';
+import { DAEMON_HEARTBEAT_KEY, DAEMON_STOP_KEY, DAEMON_TICK_MS, HostRateLimiter, TokenBucket } from '../src/engine/queue.mjs';
+import { closeSandbox, createSandbox, pollUntil } from './e2e-harness.mjs';
 import { createRunCtx, attempt, RetryBudget, classifyRetryReason } from '../src/engine/pipeline.mjs';
 import { beginProbeCacheTtlScope, getProbeCacheTtl, setProbeCacheTtl } from '../src/crawler/recon.mjs';
 
@@ -276,6 +279,30 @@ await test('P24: daemonTick 写心跳 kv + 停止标志命中/未命中两态', 
   assert2((await daemonTick()).stopRequested === false, 'false 标志不应命中（退出路径消费后清理的回写形态）');
   store.kvSet(DAEMON_STOP_KEY, null);
   assert2((await daemonTick()).stopRequested === false, 'null 标志不应命中');
+});
+
+await test('P24: 空闲守护进程持续运行，下一次心跳消费停止标志并退出', async () => {
+  const sandbox = await createSandbox({ name: 'daemon-cli-' + process.pid });
+  let db;
+  try {
+    const store = await import(pathToFileURL(join(sandbox.root, 'src/db/store.mjs')).href);
+    db = store.getDb();
+    const child = spawn(process.execPath, ['run.mjs', 'admin', '--daemon'], { cwd: sandbox.root, stdio: 'ignore' });
+    sandbox.proc = child;
+    const exited = () => child.exitCode !== null || child.signalCode !== null;
+    await pollUntil('守护进程首次心跳', 30000, () => exited() || store.kvGet(DAEMON_HEARTBEAT_KEY));
+    const first = store.kvGet(DAEMON_HEARTBEAT_KEY);
+    assert.ok(first > 0, '启动后应写入心跳');
+    store.kvSet(DAEMON_STOP_KEY, true);
+    await pollUntil('守护进程消费停止标志', DAEMON_TICK_MS + 15000, exited);
+    assert.equal(child.exitCode, 0);
+    assert.ok(store.kvGet(DAEMON_HEARTBEAT_KEY) > first, '空队列应维持到下一轮心跳');
+    assert.equal(store.kvGet(DAEMON_STOP_KEY), false);
+  } finally {
+    db?.close();
+    const cleanup = await closeSandbox(sandbox);
+    assert.equal(cleanup.dir, 'removed');
+  }
 });
 
 await test('P24: 优雅退出对齐——manager.stop() 不领取不执行、不留 interrupted 任务残留', async () => {
