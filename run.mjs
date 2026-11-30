@@ -71,12 +71,15 @@ async function main() {
         const t = await daemonTick();
         if (t.stopRequested) {
           daemonStopping = true;
-          clearInterval(timer);
           try { (await import('./src/db/store.mjs')).kvSet(DAEMON_STOP_KEY, false); } catch { /* 标志清理失败不影响退出 */ }
           console.log('收到停止标志（schedule:stop），正在优雅停机（等在途目标、冲刷事件缓冲）…');
           Promise.resolve(manager.stop())
             .catch(e => console.error('停机清理异常：' + (e?.message || e)))
-            .finally(() => process.exit(0));
+            .finally(() => {
+              // 在途目标可能只剩 unref 的退避定时器；保留心跳句柄直至停机完成。
+              clearInterval(timer);
+              process.exit(0);
+            });
         }
       };
       // 守护模式没有 HTTP 监听器，空队列靠心跳定时器保持进程存活。

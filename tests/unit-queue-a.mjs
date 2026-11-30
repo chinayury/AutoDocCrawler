@@ -5,7 +5,7 @@ import { spawn } from 'node:child_process';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { tmpdir } from 'node:os';
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { DAEMON_HEARTBEAT_KEY, DAEMON_STOP_KEY, DAEMON_TICK_MS, HostRateLimiter, TokenBucket } from '../src/engine/queue.mjs';
 import { closeSandbox, createSandbox, pollUntil } from './e2e-harness.mjs';
 import { createRunCtx, attempt, RetryBudget, classifyRetryReason } from '../src/engine/pipeline.mjs';
@@ -287,7 +287,23 @@ await test('P24: 空闲守护进程持续运行，下一次心跳消费停止标
   try {
     const store = await import(pathToFileURL(join(sandbox.root, 'src/db/store.mjs')).href);
     db = store.getDb();
-    const child = spawn(process.execPath, ['run.mjs', 'admin', '--daemon'], { cwd: sandbox.root, stdio: 'ignore' });
+    // 在真实 CLI 子进程登记一个仅靠 unref 退避结束的目标；由父进程回读其完成记录。
+    await writeFile(join(sandbox.root, 'pending-target.mjs'), `
+      import { TaskManager } from './src/engine/manager.mjs';
+      import { kvSet } from './src/db/store.mjs';
+      const stop = TaskManager.prototype.stop;
+      TaskManager.prototype.stop = function () {
+        const promise = new Promise(resolve => {
+          setTimeout(() => {
+            kvSet('test:target-drained', true);
+            resolve();
+          }, 1200).unref();
+        });
+        this.inflight.set('test-backoff', { promise });
+        return stop.call(this);
+      };
+    `);
+    const child = spawn(process.execPath, ['--import', './pending-target.mjs', 'run.mjs', 'admin', '--daemon'], { cwd: sandbox.root, stdio: 'ignore' });
     sandbox.proc = child;
     const exited = () => child.exitCode !== null || child.signalCode !== null;
     await pollUntil('守护进程首次心跳', 30000, () => exited() || store.kvGet(DAEMON_HEARTBEAT_KEY));
@@ -298,10 +314,35 @@ await test('P24: 空闲守护进程持续运行，下一次心跳消费停止标
     assert.equal(child.exitCode, 0);
     assert.ok(store.kvGet(DAEMON_HEARTBEAT_KEY) > first, '空队列应维持到下一轮心跳');
     assert.equal(store.kvGet(DAEMON_STOP_KEY), false);
+    assert.equal(store.kvGet('test:target-drained'), true, '退出前必须完成退避中的目标');
   } finally {
     db?.close();
     const cleanup = await closeSandbox(sandbox);
     assert.equal(cleanup.dir, 'removed');
+  }
+});
+
+await test('P24: 并发停止请求都等待在途目标完成', async () => {
+  const { TaskManager } = await import('../src/engine/manager.mjs');
+  const manager = new TaskManager({ dbPath: ':memory:' });
+  const target = Promise.withResolvers();
+  try {
+    await pollUntil('引擎启动', 5000, () => manager.started);
+    manager.inflight.set('pending-stop-test', { promise: target.promise });
+    const first = manager.stop();
+    const second = manager.stop();
+    assert.equal(manager.stopping, true);
+    const completed = [];
+    first.then(() => completed.push('first'));
+    second.then(() => completed.push('second'));
+    await new Promise(resolve => setImmediate(resolve));
+    assert.deepEqual(completed, [], '目标完成前，两次停机都应继续等待');
+    target.resolve();
+    await Promise.all([first, second]);
+    assert.equal(completed.length, 2);
+  } finally {
+    target.resolve();
+    await manager.stop();
   }
 });
 

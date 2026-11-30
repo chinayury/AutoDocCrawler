@@ -965,8 +965,11 @@ export class TaskManager {
     } catch { /* DB 抖动：如实返回已解冻数 */ }
     return { unfrozen: n };
   }
-  async stop() { // 停轮询、等待 in-flight 完成或租约到期（adminServer 关闭时调用）
-    if (this.stopping) return;
+  #stopPromise;
+  stop() { // 面板停止标志与进程信号可能重叠，所有调用方都须等同一轮停机结束。
+    return this.#stopPromise ??= this.#drain();
+  }
+  async #drain() { // 停轮询、等待 in-flight 完成或租约到期
     this.stopping = true;
     if (this._rearchiveTimer) { clearInterval(this._rearchiveTimer); this._rearchiveTimer = null; } // A5：停扫描
     this.queue.enqueue(); // 唤醒循环退出
