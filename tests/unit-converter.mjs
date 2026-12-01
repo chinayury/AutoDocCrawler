@@ -12,7 +12,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { subscribe } from '../src/core/log.mjs';
 import {
-  convertPage, pickContent, pruneByLinkDensity, LINK_DENSITY_MAX, dedupeAdjacentBlocks, contentVersionOf,
+  convertPage, convertMarkdownPage, postProcessMarkdown, pickContent, pruneByLinkDensity, LINK_DENSITY_MAX, dedupeAdjacentBlocks, contentVersionOf,
   moveContentBeforeMainHeading, collapseLargeLinkLists, scoreNode, pruneByCompositeScore,
   scoreDataTable, COLSPAN_LIMIT, TABLE_SCORE_THRESHOLD, SCORE_BASE_THRESHOLD,
 } from '../src/crawler/converter.mjs';
@@ -327,6 +327,29 @@ await test('T11②(P21): 连续列表块 >8 条链接行折叠 <details>，闭�
   assert2(out10a.includes('<summary>Links</summary>'), '第二个折叠块 summary 为 Links');
   assert2(!collapseLargeLinkLists(`${links(8)}\n\n尾`).includes('<details>'), '恰好 8 条不折叠（阈值 >8）');
   assert2(!collapseLargeLinkLists('普通段落').includes('<details>'), '无列表零改动');
+});
+
+
+await test('教程代码内的标题、锚链接、菜单与重复段落逐字保留', async () => {
+  const repeated = 'An intentionally repeated line inside a Markdown tutorial.';
+  const links = Array.from({ length: 9 }, (_, i) => '- [item](#item-' + i + ')');
+  const example = ['```js', '# Example heading', '[Skip to main content](#example)',
+    ...links, '', repeated, '', '', repeated, '', '```'].join('\n');
+  const html = '<article><p>Preface</p><pre><code class="language-markdown">' + example
+    + '</code></pre><h1>Actual title</h1><p>Real prose.</p></article>';
+  const { markdown } = await convertPage({ html, url: 'https://example.test/doc', noImages: true });
+  assert.equal(markdown, '# Actual title\n\nReal prose.\n\n---\n\nPreface\n\n````markdown\n' + example + '\n````\n');
+});
+
+await test('原生 Markdown 保留围栏内的空行、假闭栏和未闭合示例', () => {
+  const skip = '[Skip to main content](#example)';
+  const sample = ['  ~~~~md', '~~~', skip, '````', '~~~~ text', skip, '', '', '   ~~~~~\t'].join('\n');
+  const { markdown } = convertMarkdownPage({ markdown: ['Before', skip, sample, skip, 'After'].join('\n') });
+  assert.equal(markdown, 'Before\n' + sample + '\nAfter\n');
+  assert.equal(postProcessMarkdown(['~~~', skip, '~~~', skip].join('\r\n')), '~~~\r\n' + skip + '\r\n~~~\r');
+  assert.equal(dedupeAdjacentBlocks('Before\n\n\n' + sample + '\n\n\nAfter'), 'Before\n\n' + sample + '\n\nAfter');
+  const unclosed = ['````md', '```', skip, '    ````', skip, 'end'].join('\n');
+  assert.equal(convertMarkdownPage({ markdown: unclosed }).markdown, unclosed + '\n');
 });
 
 // ===== T11③：P19 五因子复合打分（opt-in）=====

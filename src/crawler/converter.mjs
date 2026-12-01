@@ -162,16 +162,57 @@ export function pruneByCompositeScore($, rootEl, { base = SCORE_BASE_THRESHOLD }
   return removed;
 }
 
+// 围栏的首尾行都属于代码。短围栏、不同字符和带文字的同字符行都留在示例内。
+function* markdownRegions(md) {
+  const lines = md.split('\n');
+  let start = 0;
+  let opener = '';
+  for (let i = 0; i < lines.length; i++) {
+    const match = /^ {0,3}(`{3,}|~{3,})([^\n]*)/.exec(lines[i]);
+    if (!match) continue;
+    const [, marks, tail] = match;
+    if (opener) {
+      if (marks[0] === opener[0] && marks.length >= opener.length && /^[ \t\r]*$/.test(tail)) {
+        yield { code: true, lines: lines.slice(start, i + 1) };
+        start = i + 1;
+        opener = '';
+      }
+    } else if (marks[0] === '~' || !tail.includes('`')) {
+      if (start < i) yield { code: false, lines: lines.slice(start, i) };
+      start = i;
+      opener = marks;
+    }
+  }
+  if (start < lines.length) yield { code: Boolean(opener), lines: lines.slice(start) };
+}
+
 // borrow:A6：相邻同块去重（strip/容器重复渲染类站点常见「同一块级内容相邻出现两遍」）——
 // turndown 输出按空行分块，相邻块 trim 后相同且长度 >40 视为重复只留一处。
 export function dedupeAdjacentBlocks(md) {
-  const parts = String(md).split(/\n{2,}/);
+  const text = String(md);
   const out = [];
-  for (const p of parts) {
-    const t = p.trim();
-    if (t.length > 40 && out.length && out[out.length - 1].trim() === t) continue;
-    out.push(p);
+  let start = 0;
+  let offset = 0;
+  function append(end) {
+    const block = text.slice(start, end);
+    const trimmed = block.trim();
+    if (trimmed.length <= 40 || out.at(-1)?.trim() !== trimmed) out.push(block);
   }
+  for (const { code, lines } of markdownRegions(text)) {
+    const end = offset + lines.join('\n').length;
+    if (!code) {
+      // 与整篇按空行分段一致，计入相邻围栏外侧的换行；围栏内没有分段点。
+      const from = Math.max(0, offset - 1);
+      const prose = text.slice(from, end + 1);
+      for (const gap of prose.matchAll(/\n{2,}/g)) {
+        const split = from + gap.index;
+        append(split);
+        start = split + gap[0].length;
+      }
+    }
+    offset = end + 1;
+  }
+  append(text.length);
   return out.join('\n\n');
 }
 
@@ -181,20 +222,13 @@ export function dedupeAdjacentBlocks(md) {
 // 仅命中「整行只有一个 # 锚链接且文本为 skip 措辞」；代码围栏（```/~~~）内逐行原样保留。
 // 注：firecrawl 同源的多行链接折叠经 turndown 实测不需要——turndown 已把 <a> 内换行折叠为空格。
 export function postProcessMarkdown(md) {
-  const lines = String(md ?? '').split('\n');
   const out = [];
-  let inFence = false, fenceMark = '';
-  for (const line of lines) {
-    const f = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (f) {
-      if (!inFence) { inFence = true; fenceMark = f[1][0]; }
-      else if (f[1][0] === fenceMark) inFence = false;
+  for (const { code, lines } of markdownRegions(String(md ?? ''))) {
+    for (const line of lines) {
+      if (!code && /^\s*\[[^\]\\]*\]\(#[^)\s]*\)\s*$/.test(line)
+        && /skip\s+to(\s+main)?\s+content|跳到正文|跳转至正文|跳至正文/i.test(line)) continue;
       out.push(line);
-      continue;
     }
-    if (!inFence && /^\s*\[[^\]\\]*\]\(#[^)\s]*\)\s*$/.test(line)
-      && /skip\s+to(\s+main)?\s+content|跳到正文|跳转至正文|跳至正文/i.test(line)) continue;
-    out.push(line);
   }
   return out.join('\n');
 }
@@ -205,29 +239,21 @@ export function postProcessMarkdown(md) {
 // （围栏内逐行跳过）；无标题/标题在首行/之前无非空内容时零改动（golden 默认路径不漂移的前提）。
 // 导出仅供单测（P20 验收）。
 export function moveContentBeforeMainHeading(md) {
-  const lines = String(md ?? '').split('\n');
-  let inFence = false, fenceMark = '';
+  const lines = [];
   let best = null; // { idx, level }
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i];
-    const f = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (f) {
-      if (!inFence) { inFence = true; fenceMark = f[1][0]; }
-      else if (f[1][0] === fenceMark) inFence = false;
-      continue;
-    }
-    if (inFence) continue;
-    const atx = line.match(/^(#{1,6})\s+\S/);
-    if (atx) {
-      const level = atx[1].length;
-      if (!best || level < best.level) best = { idx: i, level };
-      if (best.level === 1) break; // 最小级别已到：首现偏移不可再优
-      continue;
-    }
-    if (!best && line.trim() && i + 1 < lines.length) {
-      const nx = lines[i + 1].trim();
-      if (/^={2,}$/.test(nx)) best = { idx: i, level: 1 };
-      else if (/^-{2,}$/.test(nx)) best = { idx: i, level: 2 };
+  for (const region of markdownRegions(String(md ?? ''))) {
+    for (const [i, line] of region.lines.entries()) {
+      const idx = lines.length;
+      lines.push(line);
+      if (region.code || best?.level === 1) continue;
+      const atx = line.match(/^(#{1,6})\s+\S/);
+      let level = atx?.[1].length;
+      if (!level && !best && line.trim()) {
+        const next = region.lines[i + 1]?.trim() || '';
+        if (/^={2,}$/.test(next)) level = 1;
+        else if (/^-{2,}$/.test(next)) level = 2;
+      }
+      if (level && (!best || level < best.level)) best = { idx, level };
     }
   }
   if (!best || best.idx === 0) return md;
@@ -244,9 +270,7 @@ export function moveContentBeforeMainHeading(md) {
 // 闭合后补空行防吞后续 Markdown；围栏内逐行原样跳过。导出仅供单测（P21 验收）。
 export const MIN_LINKS_FOR_COLLAPSE = 8;
 export function collapseLargeLinkLists(md, { minLinks = MIN_LINKS_FOR_COLLAPSE } = {}) {
-  const lines = String(md ?? '').split('\n');
   const out = [];
-  let inFence = false, fenceMark = '';
   let block = [], blockLinks = 0, collapsedCount = 0;
   const flush = () => {
     if (!block.length) return;
@@ -260,21 +284,16 @@ export function collapseLargeLinkLists(md, { minLinks = MIN_LINKS_FOR_COLLAPSE }
     block = []; blockLinks = 0;
   };
   const isListItem = (l) => /^\s*(?:[-*+]|\d+[.)])\s+/.test(l) || (/^\s{2,}\S/.test(l) && block.length > 0);
-  for (const line of lines) {
-    const f = line.match(/^\s{0,3}(`{3,}|~{3,})/);
-    if (f || !(isListItem(line) && !inFence)) flush(); // 围栏/普通行截断列表块
-    if (f) {
-      if (!inFence) { inFence = true; fenceMark = f[1][0]; }
-      else if (f[1][0] === fenceMark) inFence = false;
-      out.push(line);
-      continue;
+  for (const { code, lines } of markdownRegions(String(md ?? ''))) {
+    for (const line of lines) {
+      if (code || !isListItem(line)) {
+        flush();
+        out.push(line);
+      } else {
+        block.push(line);
+        if (/]\(/.test(line)) blockLinks++;
+      }
     }
-    if (!inFence && isListItem(line)) {
-      block.push(line);
-      if (/]\(/.test(line)) blockLinks++;
-      continue;
-    }
-    out.push(line);
   }
   flush();
   return out.join('\n');
