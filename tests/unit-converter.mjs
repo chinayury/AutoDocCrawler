@@ -7,6 +7,7 @@
 // 运行：node tests/unit-converter.mjs（亦可经 node --test tests/unit-converter.mjs 或并入 e2e-gate.mjs）；
 // 任一断言失败即以非零码退出。
 import assert from 'node:assert/strict';
+import { mdToBlockHtml } from '../src/publisher/markdownToWp.mjs';
 import { readFile } from 'node:fs/promises';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -339,6 +340,30 @@ await test('教程代码内的标题、锚链接、菜单与重复段落逐字�
     + '</code></pre><h1>Actual title</h1><p>Real prose.</p></article>';
   const { markdown } = await convertPage({ html, url: 'https://example.test/doc', noImages: true });
   assert.equal(markdown, '# Actual title\n\nReal prose.\n\n---\n\nPreface\n\n````markdown\n' + example + '\n````\n');
+});
+
+await test('HTML 代码中的缩进反引号和示例链接在抓取及发布后完整保留', async () => {
+  const shapes = [
+    ['<pre><code class="language-md">', '</code></pre>'],
+    ['<pre data-language="md"><code>', '</code></pre>'],
+    ['<pre class="wp-block-code"><code class="language-md">', '</code></pre>'],
+    ['<div class="highlight-source-md"><pre>', '</pre></div>'],
+  ];
+  for (const [open, close] of shapes) {
+    for (const indent of [' ', '  ', '   ', '    ', '\t', '\u00a0', '\u2003', '\f']) {
+      const example = 'before\n' + indent + '```` \t\n[Skip to content](#main)\nafter';
+      const html = '<article><h1>Tutorial</h1>' + open + example.replaceAll('\u00a0', '&nbsp;')
+        + '\n' + close + '<p>End.</p></article>';
+      const { markdown } = await convertPage({ html, url: 'https://example.test/doc', noImages: true });
+      // GFM 高亮包装将原文末尾换行也作为代码内容保留。
+      const body = open.startsWith('<div') ? example + '\n' : example;
+      assert.equal(markdown, '# Tutorial\n\n`````md\n' + body + '\n`````\n\nEnd.\n');
+      const published = mdToBlockHtml(markdown);
+      assert.equal(published.match(/<!-- wp:code -->/g)?.length, 1);
+      assert.ok(published.includes('<code class="language-md">' + body + '</code>'));
+      assert.ok(published.includes('<p>End.</p>'));
+    }
+  }
 });
 
 await test('原生 Markdown 保留围栏内的空行、假闭栏和未闭合示例', () => {

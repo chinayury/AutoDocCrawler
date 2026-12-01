@@ -430,15 +430,15 @@ function gfmTableReplacement(node) {
 
 // ===== P10/P11：代码围栏语言标注 + WP 形态规则（borrow:crawl4ai html2text / ownwords convert）=====
 
-// P10/P11 共用：fenced 代码块输出——复刻 turndown 内建 fencedCodeBlock 的围栏长度语义（代码内出现
-// 更长 ``` 时围栏随之加长，防提前闭合；见 node_modules/turndown/lib/turndown.cjs.js:135-145）。
-function fencedCodeBlock(code, lang = '') {
+// 发布器也接受制表符和深缩进的闭栏。外栏须长于这些行里的反引号串。
+function fencedCodeBlock(code, lang = '', preserveFinalNewline = false) {
   let fenceSize = 3;
-  const re = /^`{3,}/gm;
-  let m;
-  while ((m = re.exec(String(code)))) { if (m[0].length >= fenceSize) fenceSize = m[0].length + 1; }
+  for (const match of code.matchAll(/^[^\S\r\n\u2028\u2029]*(`{3,})/gm)) {
+    fenceSize = Math.max(fenceSize, match[1].length + 1);
+  }
   const fence = '`'.repeat(fenceSize);
-  return `\n\n${fence}${lang}\n${String(code).replace(/\n$/, '')}\n${fence}\n\n`;
+  const body = preserveFinalNewline ? code : code.replace(/\n$/, '');
+  return `\n\n${fence}${lang}\n${body}\n${fence}\n\n`;
 }
 
 // pre 的 code 子元素（turndown 的 DOM 为 domino 节点）
@@ -446,9 +446,7 @@ function codeChildOf(node) {
   return (node?.childNodes ? Array.from(node.childNodes) : []).find(c => c.nodeName === 'CODE') || null;
 }
 
-// P10：data-language 提取（pre 或其内层 code）。注：code 的 class=language-* 形态由 turndown 7.2.4
-// 内建 fencedCodeBlock 直接消费（turndown.cjs.js:132-133 读 node.firstChild.getAttribute('class')），
-// 本规则补齐内建不读的 data-language 形态（飞书/Confluence 导出、部分文档站标注）。
+// P10：data-language 提取（pre 或其内层 code）。
 function dataLanguageOf(node) {
   const attr = (n) => { try { return String(n?.getAttribute?.('data-language') || '').trim(); } catch { return ''; } };
   return attr(node) || attr(codeChildOf(node));
@@ -497,6 +495,22 @@ function preCodeTextOf(node) {
 function makeService(rules = {}) {
   const t = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
   t.use(gfm);
+  // 与 Turndown 和 GFM 的节点、语言及末尾换行约定一致，在用户 block 覆盖前注册。
+  t.addRule('pre-code', {
+    filter: node => node.nodeName === 'PRE' && node.firstChild?.nodeName === 'CODE',
+    replacement: (content, node) => {
+      const code = node.firstChild;
+      const lang = (code.getAttribute('class') || '').match(/language-(\S+)/)?.[1];
+      return fencedCodeBlock(code.textContent, lang);
+    },
+  });
+  const highlightLanguage = /highlight-(?:text|source)-([a-z0-9]+)/;
+  t.addRule('highlighted-code', {
+    filter: node => node.nodeName === 'DIV' && node.firstChild?.nodeName === 'PRE'
+      && highlightLanguage.test(node.className),
+    replacement: (content, node) => fencedCodeBlock(node.firstChild.textContent,
+      node.className.match(highlightLanguage)[1], true),
+  });
   const tagOverrides = (rules && typeof rules.tagOverrides === 'object' && !Array.isArray(rules.tagOverrides))
     ? rules.tagOverrides : null;
   if (tagOverrides) {
