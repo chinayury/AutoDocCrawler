@@ -5,7 +5,7 @@
 // httpInfra.decodeHtmlResponse（HTTP 头 charset → meta charset → utf-8 严格 → gb18030 兜底）在抓取层完成；
 // 浏览器渲染路径由 Chromium 自行解码。本层不做任何编码检测，产物乱码应排查抓取层而非本层。
 import { createRequire } from 'node:module';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import * as cheerio from 'cheerio';
 import TurndownService from 'turndown';
 import { gfm } from 'turndown-plugin-gfm';
@@ -363,7 +363,41 @@ function flattenTableToParagraphs(table, $) {
   return paras.join('\n\n');
 }
 
-function gfmTableReplacement(node) {
+// GFM 在行内解析之前拆表格列，因此代码中的竖线也须在整格写出时转义。
+function tableCellMarkdown(cell, $) {
+  const escapePipes = text => text.replace(/\|/g, '\\|');
+  if (!$(cell).find('code').length) {
+    return escapePipes($(cell).text().replace(/\s+/g, ' ').trim());
+  }
+
+  const parts = [];
+  function collect(node) {
+    const code = node.name === 'code';
+    if (!code && node.type !== 'text') {
+      for (const child of node.children ?? []) collect(child);
+      return;
+    }
+    const text = code ? $(node).text() : node.data;
+    if (!text) return;
+    const previous = parts.at(-1);
+    // 相邻代码元素共用一个代码段，避免两个定界符相接被读成一串。
+    if (previous?.code === code) previous.text += text;
+    else parts.push({ code, text });
+  }
+  collect(cell);
+  const markdown = parts.map(({ code, text }) => {
+    if (!code) return text.replace(/\s+/g, ' ').replace(/([\\`])/g, '\\$1');
+    const body = text.replace(/\r\n?|\n/g, ' ');
+    let width = 1;
+    for (const run of body.matchAll(/`+/g)) width = Math.max(width, run[0].length + 1);
+    const fence = '`'.repeat(width);
+    const padding = /^`|`$/.test(body) || (/^ .* $/s.test(body) && /[^ ]/.test(body)) ? ' ' : '';
+    return fence + padding + body + padding + fence;
+  }).join('');
+  return escapePipes(markdown.trim());
+}
+
+function gfmTableReplacement(node, sourceCells) {
   try {
     const $ = cheerio.load(node.outerHTML);
     const table = $('table').first();
@@ -395,7 +429,7 @@ function gfmTableReplacement(node) {
     const grid = [];  // grid[r][c] = 单元格文本
     const used = [];  // used[r][c] = 是否已被占（区分「合法空单元格」与「未放置」）
     const ensureRow = (arr, r) => { while (arr.length <= r) arr.push([]); };
-    const cellText = (cell) => $(cell).text().replace(/\s+/g, ' ').trim().replace(/\|/g, '\\|');
+    let cellIndex = 0;
     rows.forEach((r, ri) => {
       const cells = $(r).find('th,td').toArray();
       let c = 0;
@@ -403,7 +437,9 @@ function gfmTableReplacement(node) {
         const cs = Math.min(Math.max(1, Math.floor(Number($(cell).attr('colspan')) || 1)), COLSPAN_LIMIT);
         const rs = Math.min(Math.max(1, Math.floor(Number($(cell).attr('rowspan')) || 1)), Math.max(1, rows.length - ri));
         while (used[ri] && used[ri][c]) c++; // 跳过被上方 rowspan 占用的槽位
-        const text = cellText(cell);
+        // 有代码的单元格从原 DOM 读，连同代码与正文交界处的空白一并保留。
+        const text = tableCellMarkdown(sourceCells?.[cellIndex] ?? cell, $);
+        cellIndex++;
         for (let dr = 0; dr < rs; dr++) {
           for (let dc = 0; dc < cs; dc++) {
             ensureRow(grid, ri + dr); ensureRow(used, ri + dr);
@@ -492,7 +528,7 @@ function preCodeTextOf(node) {
 // 产物中的反斜杠转义符来自 turndown 默认行为，并非「转义被禁用」的 bug。
 // borrow:B1：rules.tagOverrides（{"tag":"remove"|"keep"|"block"}）用 turndown 原生 API 解释：
 //   remove → t.remove(tag)；keep → t.keep(tag)；block → 原生 addRule 替换为空行。
-function makeService(rules = {}) {
+function makeService(rules, tableKey, sourceCellsByTable) {
   const t = new TurndownService({ headingStyle: 'atx', codeBlockStyle: 'fenced', bulletListMarker: '-' });
   t.use(gfm);
   // 与 Turndown 和 GFM 的节点、语言及末尾换行约定一致，在用户 block 覆盖前注册。
@@ -546,7 +582,11 @@ function makeService(rules = {}) {
       && /youtube\.com\/embed\/|youtu\.be\/|player\.vimeo\.com\//i.test(String((() => { try { return node.getAttribute('src') || ''; } catch { return ''; } })())),
     replacement: (content, node) => embedFallbackMarkdown(node),
   });
-  t.addRule('a15-table', { filter: ['table'], replacement: (content, node) => gfmTableReplacement(node) });
+  t.addRule('a15-table', { filter: ['table'], replacement: (content, node) => {
+    const id = node.getAttribute(tableKey);
+    node.removeAttribute(tableKey);
+    return gfmTableReplacement(node, sourceCellsByTable.get(id));
+  } });
   return t;
 }
 
@@ -712,15 +752,34 @@ export async function convertPage({ html, url, rules = {}, assetsAbsDir, assetsR
 
   // F-21：正文选择器命中多个元素时全部拼接（原实现只取第一个匹配的 HTML，多 article 页面其余内容静默丢失）
   const toMarkdown = (scope) => {
-    const inner = scope.map((_, n) => $(n).html()).get().join('\n');
-    const service = makeService(rules);
+    // 在 Turndown 折叠空白前暂存数据表里的代码，只在序列化副本上标记对应表格。
+    const tableKey = 'data-adc-' + randomUUID();
+    const sourceCellsByTable = new Map();
+    const inner = scope.map((_, n) => {
+      const element = $(n);
+      if (!element.find('table code').length) return element.html();
+      const copy = element.clone();
+      copy.find('table').each((_, table) => {
+        const t = $(table);
+        if (t.parents('table').length || t.find('table').length) return;
+        const cells = t.find('th,td').toArray().map(cell => $(cell).find('code').length ? cell : null);
+        if (!cells.some(Boolean)) return;
+        const id = String(sourceCellsByTable.size);
+        sourceCellsByTable.set(id, cells);
+        t.attr(tableKey, id);
+      });
+      return copy.html();
+    }).get().join('\n');
+    const service = makeService(rules, tableKey, sourceCellsByTable);
+    // 外层元素若被整段保留为 HTML，表格替换规则不会消费标记。
+    const markdown = service.turndown(inner).replace(new RegExp(' ' + tableKey + '="[0-9]+"', 'g'), '');
     // 转换后处理链（strip 之后、落盘之前）：skip 锚清理 → P20 最小级标题前内容后置 →
     // P21 大链接列表折叠 → borrow:A7 相邻同块去重（先删锚再去重，相邻正文块可借空位合并）。
     // P20/P21 均为保守重排（无非空前置内容/无超阈列表块时逐字节零改动），golden 默认路径不漂移。
     return dedupeAdjacentBlocks(
       collapseLargeLinkLists(
         moveContentBeforeMainHeading(
-          postProcessMarkdown(service.turndown(inner)),
+          postProcessMarkdown(markdown),
         ),
       ),
     );

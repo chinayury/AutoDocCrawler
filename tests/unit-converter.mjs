@@ -39,6 +39,36 @@ for (const name of ['table-complex', 'escape-ambiguity', 'multi-article']) {
   });
 }
 
+await test('数据表的行内代码经 Markdown 发布后仍是原文，列数不变', async () => {
+  const { load } = await import('cheerio');
+  const html = '<table><thead><tr><th><code>key|name</code></th><th>值</th></tr></thead>'
+    + '<tbody><tr><td>用 <span><code>**a** | **b**</code></span> 匹配</td><td>Value2</td></tr>'
+    + '<tr><td><code>`a`</code><code>\\|b</code></td><td>普通 | 内容</td></tr></tbody></table>';
+  const { markdown } = await convertPage({ html, url: 'http://example.com/table', noImages: true });
+  assert2(markdown.includes('`**a** \\| **b**`'), '表格代码应写成带转义竖线的 GFM 行内代码');
+  const $ = load(mdToBlockHtml(markdown));
+  assert2($('th code').text() === 'key|name', '表头代码丢失');
+  const rows = $('tbody tr').toArray();
+  assert2(rows.length === 2 && rows.every(row => $(row).children('td').length === 2), '列数或行数变化');
+  const cells = $('td').toArray().map(c => $(c).text());
+  assert2(JSON.stringify(cells) === JSON.stringify(['用 **a** | **b** 匹配', 'Value2', '`a`\\|b', '普通 | 内容']), '单元格文字变化');
+  assert2($('td code').first().text() === '**a** | **b**' && $('td code').last().text() === '`a`\\|b'
+    && !$('td strong').length, '代码语义变化');
+});
+
+await test('数据表代码保留连续、边界和纯空白；换行按行内代码规则处理', async () => {
+  const { load } = await import('cheerio');
+  const values = ['A  B', ' x ', '  ', '\tA\t', 'a\nb'];
+  const rows = values.map(value => '<tr><td>a <code>' + value + '</code> b</td><td>2</td></tr>').join('');
+  const html = '<table><thead><tr><th>代码</th><th>值</th></tr></thead><tbody>' + rows + '</tbody></table>';
+  const { markdown } = await convertPage({ html, url: 'http://example.com/table', noImages: true });
+  const $ = load(mdToBlockHtml(markdown));
+  const actual = $('td code').toArray().map(code => $(code).text());
+  assert2(JSON.stringify(actual) === JSON.stringify(['A  B', ' x ', '  ', '\tA\t', 'a b']), '代码中的空白变化');
+  assert2($('td').eq(2).text() === 'a  x  b', '代码与正文相邻的空白变化');
+  assert2(!markdown.includes('data-adc-'), '转换标记不应出现在产物中');
+});
+
 await test('A-15: 表格 rowspan/colspan 补位与管道转义（golden 细粒度断言）', async () => {
   const html = await readFile(join(GOLDEN, 'table-complex.input.html'), 'utf8');
   const r = await convertPage({ html, url: 'http://example.com/x', noImages: true });
