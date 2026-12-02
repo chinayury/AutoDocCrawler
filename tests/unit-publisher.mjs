@@ -48,6 +48,23 @@ const { parseFrontMatter, mdToBlockHtml, chapterTitle } = await import('../src/p
   ok(html.includes('<!-- wp:list {"ordered":true} -->\n<ol><li>one</li><li>two</li></ol>'), '有序列表');
 }
 {
+  const ordered = mdToBlockHtml('005. Check\n1. Run');
+  const { load } = await import('cheerio');
+  const $ordered = load(ordered);
+  eq($ordered('ol[start="5"] > li').map((_, el) => $ordered(el).text()).get(), ['Check', 'Run'], '首项编号决定整段起点');
+  ok(ordered.startsWith('<!-- wp:list {"ordered":true,"start":5} -->') && ordered.match(/<!-- wp:list-item -->/g)?.length === 2, '列表块保留起点并包含两个可编辑步骤');
+  const { convertPage } = await import('../src/crawler/converter.mjs');
+  const page = await convertPage({ html: '<article><ol start="5"><li>Check</li><li>Run</li></ol></article>', url: 'https://example.org/tutorial', noImages: true });
+  eq(mdToBlockHtml(page.markdown), ordered, '从 HTML 教程抓取到发布保留步骤编号');
+  const mixed = mdToBlockHtml('- parent\n    0) zero\n    1) next\n    - bullet\n9. end');
+  const $mixed = load(mixed);
+  ok($mixed('body > ul > li > ol[start="0"] > li').length === 2 && $mixed('ol[start="0"] + ul > li').text() === 'bullet', '嵌套编号从零开始，同层切换列表类型');
+  ok(mixed.includes('<!-- wp:list {"ordered":true,"start":0} -->') && $mixed('body > ol[start="9"] > li').text() === 'end', '嵌套块及相邻外层列表各有独立起点');
+  ok(load(mdToBlockHtml('  7. first\n4. next'))('body > ol[start="4"] > li').text() === 'next', '首行缩进回退可开始新列表');
+  ok(load(mdToBlockHtml('999999999. bound'))('ol').attr('start') === '999999999', '九位起始编号');
+  ok(mdToBlockHtml('12345678901. legacy').includes('<ol><li>legacy</li></ol>'), '原有超长标记保留默认渲染');
+}
+{
   const html = mdToBlockHtml('```js\nconst a = 1 < 2;\nconsole.log(a);\n```\n');
   ok(html.includes('<!-- wp:code -->') && html.includes('<code class="language-js">const a = 1 &lt; 2;'), '代码块 + 语言 + HTML 转义');
 }

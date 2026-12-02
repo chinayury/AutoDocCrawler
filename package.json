@@ -1,6 +1,6 @@
 {
   "name": "auto-doc-crawler",
-  "version": "0.2.7",
+  "version": "0.2.8",
   "description": "自动化文档站点离线归档工具：任务引擎驱动、SQLite 持久化、完整性校验、管理后台与四通道采集（API/知识库/repo 镜像/站点抓取）",
   "type": "module",
   "private": true,

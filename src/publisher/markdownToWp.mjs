@@ -193,32 +193,48 @@ function hrHtml() { return block('separator', '<hr class="wp-block-separator"/>'
 
 // 列表：行收集（缩进层级）→ 嵌套 <ul>/<ol>；turndown 用 4 空格缩进，按 2 空格一档归一
 function listHtml(items) {
-  // items: [{indent, ordered, text}]（连续列表行；indent 已按 2 空格一档折算）
-  const root = { children: [], ordered: !!items[0].ordered };
-  const stack = [{ indent: items[0].indent, node: root }];
-  for (const it of items) {
-    let top = stack[stack.length - 1];
-    while (top.indent > it.indent) { stack.pop(); top = stack[stack.length - 1]; }
-    if (it.indent > top.indent) {
-      // 更深一级：挂到上一 li 的子列表
-      const lastLi = top.node.children[top.node.children.length - 1];
-      if (!lastLi) { top.node.children.push({ text: it.text, sub: null }); continue; } // 首行就跳级（方言外形态）：降级平铺
-      if (!lastLi.sub) lastLi.sub = { children: [], ordered: !!it.ordered };
-      stack.push({ indent: it.indent, node: lastLi.sub });
-      lastLi.sub.children.push({ text: it.text, sub: null });
-      continue;
+  const roots = [];
+  const stack = [];
+  for (const item of items) {
+    while (stack.length && stack.at(-1).indent > item.indent) stack.pop();
+    let list = stack.at(-1);
+    if (list?.indent === item.indent && list.ordered !== item.ordered) {
+      stack.pop();
+      list = stack.at(-1);
     }
-    top.node.children.push({ text: it.text, sub: null });
+    if (list?.indent !== item.indent) {
+      const siblings = list ? list.children.at(-1).sublists : roots;
+      list = { indent: item.indent, ordered: item.ordered, start: item.start, children: [] };
+      siblings.push(list);
+      stack.push(list);
+    }
+    list.children.push({ text: item.text, sublists: [] });
   }
-  return renderList(root);
+  return roots.map(list => renderList(list, needsListItemBlocks(list))).join('\n\n');
 }
-function renderList(node, nested = false) {
+
+// 旧块迁移会丢失零起点和同一项的多个子列表；这些树直接使用 Gutenberg 列表项块。
+function needsListItemBlocks(list) {
+  return (list.ordered && list.start !== 1) ||
+    list.children.some(li => li.sublists.length > 1 || li.sublists.some(needsListItemBlocks));
+}
+
+function renderList(node, itemBlocks, nested = false) {
   const tag = node.ordered ? 'ol' : 'ul';
-  const lis = node.children.map(li =>
-    `<li>${inline(li.text)}${li.sub && li.sub.children.length ? renderList(li.sub, true) : ''}</li>`).join('');
-  // Gutenberg 嵌套列表是外层 list 块的 innerBlocks：嵌套层裸 <ul>/<ol>，不带块注释
-  if (nested) return `<${tag}>${lis}</${tag}>`;
-  return block('list', `<${tag}>${lis}</${tag}>`, node.ordered ? '{"ordered":true}' : '');
+  const customStart = node.ordered && node.start !== 1;
+  const separator = itemBlocks ? '\n\n' : '';
+  const lis = node.children.map(li => {
+    const sublists = li.sublists.map(sub => renderList(sub, itemBlocks, true)).join('');
+    const item = `<li>${inline(li.text)}${sublists}</li>`;
+    return itemBlocks ? block('list-item', item) : item;
+  }).join(separator);
+  const startAttr = customStart ? ` start="${node.start}"` : '';
+  const classAttr = itemBlocks ? ' class="wp-block-list"' : '';
+  const html = `<${tag}${startAttr}${classAttr}>${lis}</${tag}>`;
+  if (nested && !itemBlocks) return html;
+  const attrs = { ordered: true };
+  if (customStart) attrs.start = node.start;
+  return block('list', html, node.ordered ? JSON.stringify(attrs) : '');
 }
 
 // 表格：首行表头 + `---|---` 分隔 + 数据行；对齐标记（:---/:---:）解析为 align
@@ -254,7 +270,7 @@ function imageOnlyParagraph(text) {
 const RE_HEADING = /^(#{1,6})\s+(.*)$/;
 const RE_HR = /^ {0,3}(?:-{3,}|\*{3,}|_{3,})\s*$/;
 const RE_UL = /^(\s*)[-*+]\s+(.*)$/;
-const RE_OL = /^(\s*)\d+[.)]\s+(.*)$/;
+const RE_OL = /^(\s*)(\d+)[.)]\s+(.*)$/;
 const RE_QUOTE = /^ {0,3}>\s?(.*)$/;
 const RE_TABLE_SEP = /^\s*\|?\s*:?-{2,}[-|\s:]*\|.*$/; // 第二行 | --- | --- |（宽松：至少一竖线）
 
@@ -333,7 +349,11 @@ export function mdToBlockHtml(md) {
         const l = lines[i];
         const mu = RE_UL.exec(l), mo = RE_OL.exec(l);
         if (mu) items.push({ indent: Math.floor(mu[1].replace(/\t/g, '    ').length / 2), ordered: false, text: mu[2].trim() });
-        else if (mo) items.push({ indent: Math.floor(mo[1].replace(/\t/g, '    ').length / 2), ordered: true, text: mo[2].trim() });
+        else if (mo) {
+          // Markdown 有序标记最多九位；更长的旧输入沿用默认序号。
+          const start = mo[2].length <= 9 ? Number(mo[2]) : 1;
+          items.push({ indent: Math.floor(mo[1].replace(/\t/g, '    ').length / 2), ordered: true, start, text: mo[3].trim() });
+        }
         else if (l.trim() && items.length && /^\s{2,}\S/.test(l)) { items[items.length - 1].text += ' ' + l.trim(); } // 列表项续行
         else break;
         i++;
