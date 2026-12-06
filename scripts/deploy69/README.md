@@ -54,7 +54,7 @@ $env:UNIGATE_SSH_PASSWORD = "<密码>"; python scripts/deploy69/deploy69.py prep
 ## 重建部署包
 
 ```bash
-tar -czf scripts/deploy69/adc-src.tar.gz Dockerfile docker-compose.yml package.json package-lock.json run.mjs VERSION .dockerignore public fixture-site src
+tar -czf scripts/deploy69/adc-src.tar.gz Dockerfile docker-compose.yml package.json package-lock.json run.mjs VERSION LICENSE .dockerignore public fixture-site src
 ```
 
 最小运行时集（与 Dockerfile 的选择性 COPY 对齐），**排除** `.env`、`data/`、`output/`、`node_modules/`、`tests/`、`docs/`——本地真实密钥与 SQLite 库绝不上服务器。该 tarball 已被 `.gitignore` 忽略（`scripts/deploy69/*.tar.gz`）。

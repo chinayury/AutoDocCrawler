@@ -17,7 +17,7 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 # 应用层
-COPY run.mjs ./
+COPY run.mjs LICENSE ./
 COPY src ./src
 COPY public ./public
 COPY fixture-site ./fixture-site

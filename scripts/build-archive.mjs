@@ -41,15 +41,17 @@ const CATS = {
     ['功能优化与新增日志-[V0.1.0]-[20261103].md', 'docs/IMPROVEMENTS-20261102.md', null],
     ['CHANGELOG-v0.1.0-[V0.1.0]-[20261103].md', 'docs/CHANGELOG-v0.1.0.md', null],
   ],
-  '15-项目结项归档': [['升级报告-[V0.1.0]-[20261103].md', 'docs/UPGRADE-REPORT.md', null]],
+  '15-项目结项归档': [
+    ['升级报告-[V0.1.0]-[20261103].md', 'docs/UPGRADE-REPORT.md', null],
+    ['LICENSE', 'LICENSE', null],
+  ],
 };
-
 function indexDoc() {
   return `# AutoDocCrawler v0.1.0 归档索引清单
 
 - 版本：v0.1.0（VERSION / package.json / package-lock.json 顶层三处一致）
 - 归档日期：2026-11-03
-- 归档范围：docs/ 正式交付文档 + README + CHANGELOG + 环境变量模板
+- 归档范围：docs/ 正式交付文档 + README + CHANGELOG + 环境变量模板 + LICENSE
 - 排除项（依 AGENTS.md §5.4）：.env 及真实密钥、data/（SQLite 与 config.json）、output/（抓取产物）、node_modules/、日志、测试沙箱 data/tmp-e2e-*、备份 .bak
 - 源码包：app_YYYYMMDD_HHMMSS.zip（仓库同级，命名符合 AGENTS.md §3.2）
 
@@ -69,7 +71,7 @@ function indexDoc() {
 | 12 | 部署与环境变量说明、Docker 部署 |
 | 13 | 功能使用说明 |
 | 14 | 变更日志、安全审查报告、优化与新增日志 |
-| 15 | 升级报告 |
+| 15 | 升级报告、LICENSE |
 
 ## 空类目说明（本项目无对应产物，按归档规范保留目录）
 

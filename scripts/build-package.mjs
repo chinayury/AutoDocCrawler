@@ -13,7 +13,7 @@ if (args.length && (args.length !== 2 || args[0] !== '--output-dir' || !args[1])
   throw new Error('用法：node scripts/build-package.mjs [--output-dir 目录]');
 }
 const out = args.length ? resolve(args[1]) : dirname(root);
-const files = ['run.mjs', 'package.json', 'package-lock.json', 'VERSION', 'README.md', 'CHANGELOG.md',
+const files = ['run.mjs', 'package.json', 'package-lock.json', 'VERSION', 'README.md', 'LICENSE', 'CHANGELOG.md',
   '.env.example', '.gitattributes', '.gitignore', '.dockerignore', 'Dockerfile', 'docker-compose.yml'];
 const trees = ['src', 'public', 'fixture-site', 'tests', 'docs', 'scripts'];
 const excludedDirs = new Set(['node_modules', 'docs-archive', 'data', 'output', 'targets', 'backup',
