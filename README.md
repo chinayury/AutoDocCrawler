@@ -2,19 +2,6 @@
 
 **自动化文档站点离线归档系统**：输入 URL或产品关键词，自动侦察 →选择通道（官方 API /知识库下载 / repo镜像 /站点抓取）→五阶段引擎采集 →完整性校验 →产物可浏览与下载；可选发布到 WordPress，并把正文图片转存到 MinIO / S3图床。单管理员模型，配置与任务全部在 Web管理后台完成，落盘 `data/config.json`与 SQLite。
 
-## 许可与信息
-
-开发者：智维ITMSKY
-版权：Copyright (C) 2026 智维ITMSKY
-官网：http://www.itmsky.com
-许可证：GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later，见 LICENSE）
-SPDX-License-Identifier: AGPL-3.0-or-later
-
-> 本程序是自由软件：你可以遵照 GNU Affero 通用公共许可证第3版或后续版本的规定，重新分发和/或修改它。
-> 本程序旨在广泛共享，但不提供任何担保；甚至不包含适销性和特定用途适用性的默示保证。详情请参阅 GNU Affero General Public License。
-> 如果你修改本程序并通过网络向公众提供服务（SaaS、Web、API等在线服务），你必须向该服务的使用者提供对应修改后的完整源代码。
-> 你应当随本程序一同收到 GNU Affero General Public License 的副本；如未收到，详见 <https://www.gnu.org/licenses/>。
-
 管理后台五个页签：**参数中心 / 采集发起 / 任务看板 / 发布中心 / 凭据库**（视觉体系 V5「曜岩·暖纸」：顶部液态指示条导航、暖纸底 + 墨曜主按钮 + 五分区强调色、每页签渐变色带页头；页头名称分别为 参数总控台 / 采集发射台 / 任务观测台 / 内容发布台 / 凭据保险库；页签切换带粒子喷发、页头为 WebGL 流体色带、面板交叉淡入淡出；偏好减少动态效果（prefers-reduced-motion）时自动退化为静态，无 WebGL 时页头保留渐变底色）。
 
 - 版本：以 `package.json`（权威）与 `VERSION`（打包/部署脚本读取）为准；运行时经 `GET /api/health` 动态返回，登录页页脚实时读取——前端与文档不硬编码版本副本
@@ -193,3 +180,16 @@ docker compose up -d --build
 ## 文档
 
 [部署教程](docs/deployment.md) · [使用说明](docs/usage.md) · [架构、安全与历史文档索引](docs/README.md) · [变更记录](CHANGELOG.md)
+
+## 许可与信息
+
+开发者：智维ITMSKY
+版权：Copyright (C) 2026 智维ITMSKY
+官网：http://www.itmsky.com
+许可证：GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later，见 LICENSE）
+SPDX-License-Identifier: AGPL-3.0-or-later
+
+> 本程序是自由软件：你可以遵照 GNU Affero 通用公共许可证第3版或后续版本的规定，重新分发和/或修改它。
+> 本程序旨在广泛共享，但不提供任何担保；甚至不包含适销性和特定用途适用性的默示保证。详情请参阅 GNU Affero General Public License。
+> 如果你修改本程序并通过网络向公众提供服务（SaaS、Web、API等在线服务），你必须向该服务的使用者提供对应修改后的完整源代码。
+> 你应当随本程序一同收到 GNU Affero General Public License 的副本；如未收到，详见 <https://www.gnu.org/licenses/>。
