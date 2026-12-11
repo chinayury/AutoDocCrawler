@@ -248,3 +248,7 @@
 - README 增加徽章、管理后台截图、适用场景、目录、FAQ、路线图、贡献与负责任使用说明。
 - 新增 `CONTRIBUTING.md`、`ROADMAP.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`。
 - 新增 GitHub Actions：Linux Node 22/24 全量门禁、Windows 冒烟、Docker 构建、源码包构建，以及 `v*` 标签完整验证后自动 Release。
+
+## [未发布] 2026-12-11 · Release 工作流幂等性
+
+- Release 创建与附件上传改为幂等操作，已存在 Release 时仅更新附件，避免重复发布失败。
