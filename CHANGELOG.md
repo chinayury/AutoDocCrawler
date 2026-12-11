@@ -239,3 +239,12 @@
 - 项目源码托管配置迁移至公开 GitHub 仓库 `chinayury/AutoDocCrawler`，GitLab 与 Gitee 不再作为本项目托管平台；推送须待测试机门禁完成。
 - README 补充开发者、版权、官网、AGPL-3.0-or-later 与 SPDX 标识，并加入完整 `LICENSE`；`package.json` 与 lockfile 同步许可证元数据。
 - Windows / Linux 源码包、Docker 镜像和结项归档脚本纳入许可证正文，确保分发产物携带许可信息。
+
+## [v0.2.10] 2026-12-11 · 开源仓库优化与安全加固
+
+- 净化公开仓库当前文件与 Git 历史中的内网测试机地址，部署目标改为 `ADC_DEPLOY_HOST` 运行时配置。
+- 升级 `tar` 至 `8.1.7`，通过轻量兼容补丁使用 `css-select@7.0.0` / `css-what@8.1.0`，生产依赖审计恢复为 0 漏洞；下载路由适配 tar 8 的 Web Stream 返回值，Cheerio 补丁同时覆盖 ESM 与 CJS。
+- 新增 `ADMIN_PASSWORD` 首次启动密码注入，MinIO 默认端点与桶改为空，避免公开默认配置暴露内部服务；非回环绑定仍使用出厂默认口令时拒绝启动。
+- README 增加徽章、管理后台截图、适用场景、目录、FAQ、路线图、贡献与负责任使用说明。
+- 新增 `CONTRIBUTING.md`、`ROADMAP.md`、`SECURITY.md`、`CODE_OF_CONDUCT.md`。
+- 新增 GitHub Actions：Linux Node 22/24 全量门禁、Windows 冒烟、Docker 构建、源码包构建，以及 `v*` 标签完整验证后自动 Release。

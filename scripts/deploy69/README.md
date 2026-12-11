@@ -1,10 +1,15 @@
-# deploy69 — <test-server> 测试服务器部署
+# deploy69 — 测试服务器部署
 
-AutoDocCrawler 到内网测试服务器（<test-server>，root，`/opt/autodoc-crawler`，Docker Compose）的分阶段部署工具。
+AutoDocCrawler 到内网测试服务器（root，`/opt/autodoc-crawler`，Docker Compose）的分阶段部署工具。目标地址通过 `ADC_DEPLOY_HOST` 运行时提供，不写入仓库。
 
 ## 用法
 
+先设置目标测试机地址，再执行探测或部署：
+
 ```bash
+export ADC_DEPLOY_HOST='<test-server>'
+export ADC_DEPLOY_CREDS='<本机凭据文件路径>'
+
 python scripts/deploy69/probe69.py            # 只读探测：连接、Docker、既有部署、端口、磁盘内存
 python scripts/deploy69/deploy69.py prep      # 阶段1：上传部署包 → sha256 校验 → 解包 → 保留 .env → 放行防火墙
 python scripts/deploy69/deploy69.py build     # 阶段2：docker compose up -d --build（约 5-10 分钟）
@@ -21,14 +26,14 @@ python scripts/deploy69/deploy69.py verify    # 阶段3：容器、HTTP 探针�
 
 ## 访问方式（二选一）
 
-部署和探测均限定目标为 `root@<test-server>:22`。两种认证方式均从本机 `~/.ssh/known_hosts` 校验服务器公钥。首次连接时，先从测试机控制台或管理员处核对 SSH 主机公钥指纹，再使用 OpenSSH 登录保存匹配的记录。服务器公钥变更时，需按相同方式核实新指纹并更新本机记录。
+部署和探测均限定目标为 `root@${ADC_DEPLOY_HOST}:22`。两种认证方式均从本机 `~/.ssh/known_hosts` 校验服务器公钥。首次连接时，先从测试机控制台或管理员处核对 SSH 主机公钥指纹，再使用 OpenSSH 登录保存匹配的记录。服务器公钥变更时，需按相同方式核实新指纹并更新本机记录。
 
 ### A. SSH 公钥免密（推荐，一次性）
 
 在本机终端执行（密码只在那一次输入，不进任何聊天/日志）：
 
 ```bash
-cat ~/.ssh/id_ed25519.pub | ssh root@<test-server> "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
+cat ~/.ssh/id_ed25519.pub | ssh root@${ADC_DEPLOY_HOST} "mkdir -p ~/.ssh && chmod 700 ~/.ssh && cat >> ~/.ssh/authorized_keys && chmod 600 ~/.ssh/authorized_keys"
 ```
 
 配置后部署自动走密钥认证（paramiko 依次尝试 `~/.ssh/id_ed25519`、`id_rsa`、`srv-221`）。
@@ -47,17 +52,17 @@ $env:UNIGATE_SSH_PASSWORD = "<密码>"; python scripts/deploy69/deploy69.py prep
 ## 凭据源配置
 
 - 凭据源文件路径一律经 `ADC_DEPLOY_CREDS` 环境变量提供（指向用户本机的凭据配置文件；路径与内容均不硬编码、不回显、不入库）。
-- 凭据源只需含 `HOST` / `USER` 两个字面量（<test-server> / root）；密码优先读该文件的 `PASS`/`PASSWORD`，缺省回退 `UNIGATE_SSH_PASSWORD` 环境变量。
+- 凭据源只需含 `HOST` / `USER` 两个字面量；`HOST` 必须与 `ADC_DEPLOY_HOST` 一致，`USER` 必须为 `root`。密码优先读该文件的 `PASS`/`PASSWORD`，缺省回退 `UNIGATE_SSH_PASSWORD` 环境变量。
 - `HOST = "<test-server>"` 与 `USER = "root"` 各占一行，值需带引号。目标或账号缺失、不匹配时，脚本在连接前退出。
 - 纯密钥免密场景：凭据源只写 `HOST` / `USER` 两行即可，无需 `PASS`/`PASSWORD`（paramiko 自动回退公钥）。
 
 ## 重建部署包
 
 ```bash
-tar -czf scripts/deploy69/adc-src.tar.gz Dockerfile docker-compose.yml package.json package-lock.json run.mjs VERSION LICENSE .dockerignore public fixture-site src
+tar -czf scripts/deploy69/adc-src.tar.gz Dockerfile docker-compose.yml package.json package-lock.json run.mjs VERSION LICENSE .dockerignore public fixture-site src scripts/patch-cheerio-select.mjs
 ```
 
-最小运行时集（与 Dockerfile 的选择性 COPY 对齐），**排除** `.env`、`data/`、`output/`、`node_modules/`、`tests/`、`docs/`——本地真实密钥与 SQLite 库绝不上服务器。该 tarball 已被 `.gitignore` 忽略（`scripts/deploy69/*.tar.gz`）。
+最小运行时集（与 Dockerfile 的选择性 COPY 对齐），**排除** `.env`、`data/`、`output/`、`node_modules/`、`tests/`、`docs/`——本地真实密钥与 SQLite 库绝不上服务器。`scripts/patch-cheerio-select.mjs` 随包提供，确保 `npm ci` 的兼容补丁可执行。该 tarball 已被 `.gitignore` 忽略（`scripts/deploy69/*.tar.gz`）。
 
 ## 数据安全（重部署不丢数据）
 

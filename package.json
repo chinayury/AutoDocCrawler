@@ -1,6 +1,6 @@
 {
   "name": "auto-doc-crawler",
-  "version": "0.2.9",
+  "version": "0.2.10",
   "license": "AGPL-3.0-or-later",
   "description": "自动化文档站点离线归档工具：任务引擎驱动、SQLite 持久化、完整性校验、管理后台与四通道采集（API/知识库/repo 镜像/站点抓取）",
   "type": "module",
@@ -14,17 +14,18 @@
     "crawl": "node run.mjs",
     "selftest": "node run.mjs --selftest",
     "test": "node tests/smoke.mjs",
-    "test:unit": "node tests/unit-httpinfra.mjs && node tests/unit-naming.mjs && node tests/unit-schedule.mjs && node tests/unit-schedule-strategy.mjs && node tests/unit-cfg-layout.mjs && node tests/unit-feishu-headless.mjs && node tests/unit-r3-borrow.mjs",
+    "test:unit": "node tests/unit-httpinfra.mjs && node tests/unit-naming.mjs && node tests/unit-schedule.mjs && node tests/unit-schedule-strategy.mjs && node tests/unit-cfg-layout.mjs && node tests/unit-feishu-headless.mjs && node tests/unit-r3-borrow.mjs && node tests/unit-admin-password.mjs && node tests/unit-cheerio-compat.mjs && node tests/unit-startup-refusal.mjs",
     "test:publisher": "node tests/unit-publisher.mjs",
     "test:wp-assistant": "node tests/unit-wp-assistant.mjs && node tests/unit-wp-local-images.mjs",
     "test:r2-borrow": "node tests/unit-r2-borrow.mjs",
     "bench": "node tests/bench.mjs",
-    "start": "node run.mjs admin"
+    "start": "node run.mjs admin",
+    "postinstall": "node scripts/patch-cheerio-select.mjs"
   },
   "dependencies": {
-    "cheerio": "^1.0.0",
+    "cheerio": "1.2.0",
     "openai": "^4.67.0",
-    "tar": "^7.4.3",
+    "tar": "8.1.7",
     "turndown": "^7.2.0",
     "turndown-plugin-gfm": "^1.0.2",
     "undici": "7.30.1"
@@ -34,5 +35,9 @@
   },
   "engines": {
     "node": ">=22.13.0 || >=23.4.0"
+  },
+  "overrides": {
+    "css-select": "7.0.0",
+    "css-what": "8.1.0"
   }
 }

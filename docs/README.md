@@ -24,5 +24,9 @@
 | [docs/需求规格-发布助手本地图片转存-V1.0-20261111.md](需求规格-发布助手本地图片转存-V1.0-20261111.md) / [docs/技术设计-发布助手本地图片转存-V1.0-20261111.md](技术设计-发布助手本地图片转存-V1.0-20261111.md) |本地图转存需求与技术设计（已落地） |
 | [docs/开发日志.md](开发日志.md) |开发过程问题闭环记录（现象→根因→解决方案） |
 | [CHANGELOG.md](../CHANGELOG.md) |变更台账（v0.1.0 基线起记录，只追加） |
+| [CONTRIBUTING.md](../CONTRIBUTING.md) |本地开发、测试与 PR 规范 |
+| [ROADMAP.md](../ROADMAP.md) |中短期改进方向 |
+| [SECURITY.md](../SECURITY.md) |漏洞报告与部署安全建议 |
+| [CODE_OF_CONDUCT.md](../CODE_OF_CONDUCT.md) |社区行为准则 |
 
 历史过程文档（旧日期版交付文档、迭代日志、旧测试报告等）已在 2026-11-18 v0.1.0 基线重置时清理，完整备份见仓库外「AutoDocCrawler-重置前备份-20261118_054739.zip」；`docs/` 仅另保留两份历史基线（`iteration-plan-v0.1.0.md`＝F-xx 编号定义源、`security-review-v0.1.0.md`＝S 系安全评审基线），文中引用的已清理过程档可在该备份包中查阅。

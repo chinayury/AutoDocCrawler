@@ -690,7 +690,7 @@
               <div class="cfg-content">
                 <div class="row">
                   <div><label>Endpoint</label><input id="cfg_minioEp" placeholder="https://minio.example.com"></div>
-                  <div><label>存储桶</label><input id="cfg_minioBucket" placeholder="developer"></div>
+                  <div><label>存储桶</label><input id="cfg_minioBucket" placeholder="your-bucket"></div>
                 </div>
                 <div class="row">
                   <div><label>Access Key</label><input id="cfg_minioAk"></div>
@@ -1370,8 +1370,8 @@ async function loadConfig(){
   syncScheduleMode();
   $('cfg_wpCat').checked = (c.wpCategoryEnabled === true || c.wpCategoryEnabled === 'true' || c.wpCategoryEnabled === undefined);
   $('cfg_wpAuto').checked = (c.wpAutoPublish === true || c.wpAutoPublish === 'true');
-  $('cfg_minioEp').value = c.minioEndpoint || 'https://minio.example.com';
-  $('cfg_minioBucket').value = c.minioBucket || 'developer';
+  $('cfg_minioEp').value = c.minioEndpoint || '';
+  $('cfg_minioBucket').value = c.minioBucket || '';
   $('cfg_minioAk').value = c.minioAccessKey || '';
   $('cfg_minioSk').value = c.minioSecretKey || '';
   $('cfg_minioPrefix').value = c.minioPrefix || 'wp-media';

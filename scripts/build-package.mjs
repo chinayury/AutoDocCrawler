@@ -14,12 +14,14 @@ if (args.length && (args.length !== 2 || args[0] !== '--output-dir' || !args[1])
 }
 const out = args.length ? resolve(args[1]) : dirname(root);
 const files = ['run.mjs', 'package.json', 'package-lock.json', 'VERSION', 'README.md', 'LICENSE', 'CHANGELOG.md',
+  'CONTRIBUTING.md', 'ROADMAP.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md',
+  '.github/workflows/ci.yml', '.github/workflows/release.yml',
   '.env.example', '.gitattributes', '.gitignore', '.dockerignore', 'Dockerfile', 'docker-compose.yml'];
 const trees = ['src', 'public', 'fixture-site', 'tests', 'docs', 'scripts'];
 const excludedDirs = new Set(['node_modules', 'docs-archive', 'data', 'output', 'targets', 'backup',
   'build', 'dist', 'release', 'target', 'test-results', '__pycache__', 'tmp', 'temp', 'secrets']);
 // 只分发源码、说明和静态资源。引入新资源格式时同步扩充白名单。
-const sourceExt = new Set(['.mjs', '.js', '.md', '.py', '.css', '.html', '.svg', '.png', '.jpg', '.webp']);
+const sourceExt = new Set(['.mjs', '.js', '.md', '.py', '.css', '.html', '.svg', '.png', '.jpg', '.webp', '.gif']);
 
 const tracked = existsSync(join(root, '.git'))
   ? new Set(execFileSync('git', ['ls-files', '-z', '--', ...files, ...trees], {cwd: root, encoding: 'utf8'}).split('\0'))

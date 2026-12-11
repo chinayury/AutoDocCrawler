@@ -16,7 +16,7 @@ import paramiko
 # 兼容 PASS/PASSWORD 两种变量名。
 TARBALL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "adc-src.tar.gz")
 REMOTE_DIR = "/opt/autodoc-crawler"
-TEST_HOST = "<test-server>"
+TEST_HOST = os.environ.get("ADC_DEPLOY_HOST", "").strip()
 
 def grab(txt, name):
     m = re.search(rf'^{name}\s*=\s*["\']([^"\']+)["\']', txt, re.M)
@@ -31,8 +31,10 @@ def connect():
     if not src:
         raise SystemExit("请设置 ADC_DEPLOY_CREDS")
     txt = Path(src).read_text(encoding="utf-8-sig")
+    if not TEST_HOST:
+        raise SystemExit("请设置 ADC_DEPLOY_HOST 为允许部署的测试机地址")
     if (grab(txt, "HOST"), grab(txt, "USER")) != (TEST_HOST, "root"):
-        raise SystemExit("凭据源必须指定测试机及其部署账号")
+        raise SystemExit("凭据源必须指定 ADC_DEPLOY_HOST 对应的测试机及部署账号")
 
     pw = grab(txt, "PASS") or grab(txt, "PASSWORD") or os.environ.get("UNIGATE_SSH_PASSWORD")
     keys = [k for k in KEY_CANDIDATES if os.path.exists(k)]

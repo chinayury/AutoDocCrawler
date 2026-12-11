@@ -11,6 +11,8 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - HOST=0.0.0.0
+      # 首次启动管理员密码：至少 8 位；设置后请在后台修改并妥善保管。
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
       # 加密密钥：留空则敏感字段明文落盘（config.json 的 llmApiKey/feishuCookies、DB 的 accounts.cookies）。
       # 部署前请在此或宿主机 .env 中设置为足够长的随机串（如 openssl rand -hex 32），并在首次写入后保持固定。
       - CONFIG_CRYPTO_KEY=${CONFIG_CRYPTO_KEY:-}

@@ -74,7 +74,7 @@ curl -fsS -X POST http://127.0.0.1:8787/api/schedule/stop #设置停止标志，
 
 ### 首次登录
 
-浏览器打开 `http://127.0.0.1:8787/`，出厂密码 `admin123`。
+浏览器打开 `http://127.0.0.1:8787/`。首次启动请通过 `ADMIN_PASSWORD` 设置至少 8 位管理员密码；未设置时仅建议本机回环演示。
 
 - 使用默认密码时，**非回环来源**访问除 `/api/config`、`/api/logout`外的接口会返回403（首登强制改密门，`src/server/auth.mjs`的 `GATE_EXEMPT`）。
 - 回环地址（127.0.0.1 / ::1）不受该门限制，便于本机首次配置。
@@ -89,7 +89,7 @@ curl -fsS -X POST http://127.0.0.1:8787/api/schedule/stop #设置停止标志，
 
 ### 4.1配置文件
 
-主配置：`data/config.json`，由管理后台写入，保存即生效（`configStore`刷新缓存并 `reload()`运行时快照）。
+主配置：`data/config.json`，由管理后台写入，保存即生效（`configStore`刷新缓存并 `reload()`运行时快照）。安装依赖时不要跳过 npm 生命周期脚本；如确需 `npm ci --ignore-scripts`，必须随后手动执行 `node scripts/patch-cheerio-select.mjs`。
 
 - `.env`只作为回退源；同名键在 `config.json`有值时以 `config.json`为准。
 - 敏感字段（`llmApiKey`、`feishuCookies`、`wpAppPassword`、`minioSecretKey`）在 `GET /api/config`回显时统一脱敏为 `••••••••`；提交占位符不会覆盖已存值。
@@ -137,8 +137,8 @@ curl -fsS -X POST http://127.0.0.1:8787/api/schedule/stop #设置停止标志，
 | `wpDedupeMode` | `off` / `title` / `slug` / `both` | `both` |单篇发布查重依据 |
 | `wpImageTarget` | `minio` / `media` / `none` | `minio` |正文内联 `data:image`转存目标 |
 | `wpTimeoutMs` | int5000–300000 | `60000` | WP请求超时 |
-| `minioEndpoint` | string |出厂预置示例端点 | MinIO / S3兼容端点；**部署时必须替换为自己的地址** |
-| `minioBucket` | string | `developer` |图床桶；部署时按实际修改 |
+| `minioEndpoint` | string |空 | MinIO / S3兼容端点；空=未配置，部署时填写自己的地址 |
+| `minioBucket` | string |空 |图床桶；空=未配置 |
 | `minioAccessKey` | string |空 |对象存储 Access Key |
 | `minioSecretKey` | string |空 |对象存储 Secret Key；只写不读 |
 | `minioPrefix` | string | `wp-media` |对象键前缀 |
@@ -149,13 +149,14 @@ curl -fsS -X POST http://127.0.0.1:8787/api/schedule/stop #设置停止标志，
 | `trustedProxy` | string |空 |受信代理 IP列表（逗号分隔）。空 =忽略所有 `X-Forwarded-For` |
 | `feishuCookies` | string |空 |飞书全局兜底 Cookie；按站点精确配置请用账号矩阵 |
 
-管理员密码不通过 `.env`或手工编辑 `config.json`修改，统一在「访问与安全」中设置。底层使用 scrypt加盐哈希与 `timingSafeEqual`比较。
+管理员密码首次启动可通过 `ADMIN_PASSWORD` 注入；运行后统一在「访问与安全」中修改。底层使用 scrypt加盐哈希与 `timingSafeEqual`比较。
 
 ### 4.3环境变量
 
 |变量 |作用 |
 |---|---|
 | `HOST` |监听地址；缺省 `127.0.0.1`，容器 /局域网设 `0.0.0.0` |
+| `ADMIN_PASSWORD` |首次启动管理员密码，至少 8 位；设置后请在后台修改并妥善保管 |
 | `ADMIN_ALLOWED_HOSTS` | Host/Origin白名单补充域名，逗号分隔。经域名或反代访问后台必须设置 |
 | `CHROMIUM_PATH` |系统 Chromium可执行文件；不设时用 `playwright-core`自带通道 |
 | `CONFIG_CRYPTO_KEY` | `data/config.json`敏感字段 AES-256-GCM密钥；不设则明文落盘并告警 |
@@ -184,6 +185,7 @@ openssl rand -hex32
 镜像：`node:24-slim` +系统 Chromium + tini；`EXPOSE 8787`；默认命令 `node run.mjs admin --port 8787`。
 
 ```bash
+export ADMIN_PASSWORD='<至少8位密码>'
 docker compose up -d --build
 docker compose ps
 docker compose logs -f doc-crawler
@@ -193,12 +195,12 @@ docker compose logs -f doc-crawler
 
 - 端口 `8787:8787`；
 - 卷：`./data:/app/data`（配置 + SQLite）、`./output:/app/output`（产物）；
-- 环境：`TZ=Asia/Shanghai`、`HOST=0.0.0.0`、`CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`；
+- 环境：`TZ=Asia/Shanghai`、`HOST=0.0.0.0`、`ADMIN_PASSWORD`、`CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`；
 - `restart: unless-stopped`。
 
 生产部署前：
 
-1. 在宿主机 `.env`或 compose中填入两个加密密钥；
+1. 在宿主机 `.env`或 compose中设置 `ADMIN_PASSWORD`（至少 8 位）与两个加密密钥；
 2. 不要把 `data/`、`output/`打进镜像或提交到版本库；
 3. 需要域名访问时设置 `ADMIN_ALLOWED_HOSTS=你的域名`；
 4. 建议在容器前放 TLS反向代理；
@@ -311,7 +313,7 @@ docker compose up -d --build
 - [ ] Node ≥22.13.0（推荐24），`npm run selftest`通过
 - [ ] `npm run fixture`产物完整、`_manifest.json`存在
 - [ ] `npm test`通过
-- [ ]已修改出厂管理员密码
+- [ ]已通过 `ADMIN_PASSWORD` 初始化并修改管理员密码
 - [ ] `HOST`按需设置，公网部署位于 TLS反代之后
 - [ ] `ADMIN_ALLOWED_HOSTS`、`trustedProxy`按部署形态配置
 - [ ] `CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`已设置并妥善备份

@@ -44,6 +44,10 @@ const CATS = {
   '15-项目结项归档': [
     ['升级报告-[V0.1.0]-[20261103].md', 'docs/UPGRADE-REPORT.md', null],
     ['LICENSE', 'LICENSE', null],
+    ['CONTRIBUTING.md', 'CONTRIBUTING.md', null],
+    ['ROADMAP.md', 'ROADMAP.md', null],
+    ['SECURITY.md', 'SECURITY.md', null],
+    ['CODE_OF_CONDUCT.md', 'CODE_OF_CONDUCT.md', null],
   ],
 };
 function indexDoc() {
@@ -51,7 +55,7 @@ function indexDoc() {
 
 - 版本：v0.1.0（VERSION / package.json / package-lock.json 顶层三处一致）
 - 归档日期：2026-11-03
-- 归档范围：docs/ 正式交付文档 + README + CHANGELOG + 环境变量模板 + LICENSE
+- 归档范围：docs/ 正式交付文档 + README + CHANGELOG + 环境变量模板 + LICENSE + 社区文件
 - 排除项（依 AGENTS.md §5.4）：.env 及真实密钥、data/（SQLite 与 config.json）、output/（抓取产物）、node_modules/、日志、测试沙箱 data/tmp-e2e-*、备份 .bak
 - 源码包：app_YYYYMMDD_HHMMSS.zip（仓库同级，命名符合 AGENTS.md §3.2）
 

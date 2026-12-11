@@ -1,0 +1,63 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+jobs:
+  windows-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run selftest
+      - run: npm test
+      - run: npm run test:unit
+
+  release:
+    needs: windows-smoke
+    runs-on: ubuntu-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Validate tag version
+        run: |
+          node --input-type=module - <<'JS'
+          import { readFileSync } from 'node:fs';
+          const pkg = JSON.parse(readFileSync('package.json', 'utf8'));
+          const version = readFileSync('VERSION', 'utf8').trim();
+          const expected = `v${pkg.version}`;
+          if (process.env.GITHUB_REF_NAME !== expected || version !== expected) {
+            throw new Error(`tag/version mismatch: ${process.env.GITHUB_REF_NAME}, ${version}, ${expected}`);
+          }
+          JS
+      - run: npm ci
+      - run: npm audit --omit=dev
+      - run: npm run selftest
+      - run: npm test
+      - run: npm run test:unit
+      - run: npm run test:publisher
+      - run: npm run test:wp-assistant
+      - run: npm run test:r2-borrow
+      - run: node tests/unit-converter.mjs
+      - run: node tests/e2e-gate.mjs
+      - run: docker build -t doc-crawler:release .
+      - run: node scripts/build-package.mjs --output-dir dist
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/AutoDocCrawler-* --verify-tag --generate-notes

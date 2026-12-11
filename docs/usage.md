@@ -1,6 +1,6 @@
 # 功能使用说明（v0.1.0）
 
-适用版本 v0.1.0。管理后台默认地址 `http://127.0.0.1:8787/`，出厂密码 `admin123`。部署与配置项见 [deployment.md](deployment.md)。
+适用版本 v0.1.0。管理后台默认地址 `http://127.0.0.1:8787/`。首次启动请通过 `ADMIN_PASSWORD` 设置至少 8 位管理员密码。部署与配置项见 [deployment.md](deployment.md)。
 
 ## 一、CLI
 

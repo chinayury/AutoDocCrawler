@@ -14,6 +14,7 @@ WORKDIR /app
 
 # 依赖层（package-lock 驱动，纯 JS 依赖无原生编译）
 COPY package.json package-lock.json ./
+COPY scripts/patch-cheerio-select.mjs ./scripts/patch-cheerio-select.mjs
 RUN npm ci --omit=dev --no-audit --no-fund && npm cache clean --force
 
 # 应用层

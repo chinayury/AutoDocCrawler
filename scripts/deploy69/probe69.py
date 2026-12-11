@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""探测 <test-server> 连接与现状（凭据从既有部署脚本读取，不回显）。"""
+"""探测 ADC_DEPLOY_HOST 指定的测试机连接与现状（凭据从既有部署脚本读取，不回显）。"""
 from deploy69 import connect, run
 
 CHECKS = [

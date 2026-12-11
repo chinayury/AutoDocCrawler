@@ -1,0 +1,74 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Node ${{ matrix.node }} / Linux
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm audit --omit=dev
+      - run: npm run selftest
+      - run: npm test
+      - run: npm run test:unit
+      - run: npm run test:publisher
+      - run: npm run test:wp-assistant
+      - run: npm run test:r2-borrow
+      - run: node tests/unit-converter.mjs
+      - run: node tests/e2e-gate.mjs
+
+  windows-smoke:
+    name: Node 24 / Windows
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run selftest
+      - run: npm test
+      - run: npm run test:unit
+
+  docker-build:
+    name: Docker image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t doc-crawler:ci .
+
+  package:
+    name: Source packages
+    needs: [test, windows-smoke, docker-build]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/build-package.mjs --output-dir dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: source-packages
+          path: dist/AutoDocCrawler-*
+          retention-days: 1

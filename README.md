@@ -1,12 +1,48 @@
-# auto-doc-crawler
+# AutoDocCrawler
 
-**自动化文档站点离线归档系统**：输入 URL或产品关键词，自动侦察 →选择通道（官方 API /知识库下载 / repo镜像 /站点抓取）→五阶段引擎采集 →完整性校验 →产物可浏览与下载；可选发布到 WordPress，并把正文图片转存到 MinIO / S3图床。单管理员模型，配置与任务全部在 Web管理后台完成，落盘 `data/config.json`与 SQLite。
+[![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933.svg)](https://nodejs.org/)
+[![Tests](https://github.com/chinayury/AutoDocCrawler/actions/workflows/ci.yml/badge.svg)](https://github.com/chinayury/AutoDocCrawler/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/chinayury/AutoDocCrawler?include_prereleases&style=flat-square)](https://github.com/chinayury/AutoDocCrawler/releases)
 
-管理后台五个页签：**参数中心 / 采集发起 / 任务看板 / 发布中心 / 凭据库**（视觉体系 V5「曜岩·暖纸」：顶部液态指示条导航、暖纸底 + 墨曜主按钮 + 五分区强调色、每页签渐变色带页头；页头名称分别为 参数总控台 / 采集发射台 / 任务观测台 / 内容发布台 / 凭据保险库；页签切换带粒子喷发、页头为 WebGL 流体色带、面板交叉淡入淡出；偏好减少动态效果（prefers-reduced-motion）时自动退化为静态，无 WebGL 时页头保留渐变底色）。
+**把文档站变成可维护的知识资产。**
 
-- 版本：以 `package.json`（权威）与 `VERSION`（打包/部署脚本读取）为准；运行时经 `GET /api/health` 动态返回，登录页页脚实时读取——前端与文档不硬编码版本副本
-- 运行时：Node.js ESM，`node:sqlite`为硬性依赖（**Node ≥22.13.0或 ≥23.4.0**，推荐24）
-- 依赖：纯 JS，无原生编译；`playwright-core`为可选依赖（仅 SPA渲染需要）
+输入 URL 或产品关键词，自动完成「侦察 → 采集 → 转换 → 校验 → 归档」，并可一键发布到 WordPress、将正文图片转存到 MinIO / S3。支持官方 API、知识库下载、repo 镜像和 HTML 站点四通道采集，内置任务续跑、完整性校验、定时发布与凭据保险库。
+
+| 管理后台 | WordPress 发布工作台 |
+|---|---|
+| ![AutoDocCrawler 管理后台](docs/assets/admin-dashboard.png) | ![AutoDocCrawler WordPress 发布工作台](docs/assets/admin-publish.png) |
+
+![AutoDocCrawler 工作流演示](docs/assets/workflow-demo.gif)
+
+> 截图与动画来自隔离 Demo 实例，仅用于展示界面与操作流程。
+
+## 适用场景
+
+- **文档站镜像**：把产品文档、API 参考、教程站转为可浏览、可下载的 Markdown 知识库。
+- **内容迁移**：从旧文档站、知识库或 repo 镜像迁移内容到 WordPress。
+- **批量发布**：定时、幂等地发布章节文章，自动处理图片、分类、链接与冲突。
+- **RAG / 企业知识库**：生成结构化 Markdown 与清单文件，作为后续向量化或归档输入。
+
+## 目录
+
+- [技术栈](#技术栈)
+- [核心能力](#核心能力)
+- [快速开始](#快速开始)
+- [Docker](#docker)
+- [配置](#配置)
+- [测试](#测试)
+- [常见问题](#常见问题)
+- [路线图与贡献](#路线图与贡献)
+- [负责任使用](#负责任使用)
+- [文档](#文档)
+- [许可与信息](#许可与信息)
+
+## 技术栈
+
+- 运行时：Node.js ESM，`node:sqlite` 为硬性依赖（**Node ≥22.13.0 或 ≥23.4.0**，推荐 24）
+- 依赖：纯 JS，无原生编译；`playwright-core` 为可选依赖（仅 SPA 渲染需要）
+- 版本：以 `package.json`（权威）与 `VERSION`（打包/部署脚本读取）为准，运行时通过 `GET /api/health` 动态返回
 
 ## 核心能力
 
@@ -77,17 +113,31 @@ npm ci
 #2.自检依赖是否可用
 npm run selftest
 
-#3.启动管理后台
+#3.启动管理后台（首次启动建议设置至少 8 位管理员密码）
+export ADMIN_PASSWORD='<至少8位密码>'   # macOS / Linux
+# PowerShell: $env:ADMIN_PASSWORD='<至少8位密码>'
 npm run admin
 ```
 
-浏览器打开 `http://127.0.0.1:8787/`，出厂密码 `admin123`。**首次登录后立即在「参数中心 · 访问与安全」改密**：使用默认密码时，非回环来源访问除 `/api/config`、`/api/logout`外的接口会被首登门拒绝（403），改密后自动解除，并吊销其他旧会话。
+浏览器打开 `http://127.0.0.1:8787/`。**首次登录后立即在「参数中心 · 访问与安全」改密**：使用初始密码时，非回环来源访问除 `/api/config`、`/api/logout` 外的接口会被首登门拒绝（403），改密后自动解除，并吊销其他旧会话。
 
 离线验证（零网络、零 Key）：
 
 ```bash
 npm run fixture
 #产物落在 output/01_Fixture示例站/：目录 Markdown、章节 Markdown、本地化图片、_manifest.json
+```
+
+示例产物结构：
+
+```text
+output/01_Fixture示例站/
+├── 00_目录.md
+├── 01_快速开始.md
+├── 02_核心功能.md
+├── assets/
+│   └── diagram.svg
+└── _manifest.json
 ```
 
 不启动后台也可直接用 CLI：
@@ -107,13 +157,15 @@ node run.mjs admin --daemon #守护模式：常驻调度引擎（kv 心跳 + 停
 ## Docker
 
 ```bash
+export ADMIN_PASSWORD='<至少8位密码>'   # macOS / Linux
+# PowerShell: $env:ADMIN_PASSWORD='<至少8位密码>'
 docker compose up -d --build
 #访问 http://127.0.0.1:8787/
 ```
 
 - 镜像基于 `node:24-slim`，内置系统 Chromium，`CHROMIUM_PATH=/usr/bin/chromium`
 - `./data`与 `./output`绑定挂载，重建容器不丢配置、任务库与产物
-- 生产部署务必在 compose的 `environment`（或宿主机 `.env`）中设置 `CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`；否则敏感字段明文落盘
+- 生产部署务必在 compose的 `environment`（或宿主机 `.env`）中设置 `ADMIN_PASSWORD`、`CONFIG_CRYPTO_KEY`、`DC_CREDENTIAL_KEY`；否则初始口令风险与敏感字段明文落盘风险都会增加
 - 经域名或反向代理访问后台时设置 `ADMIN_ALLOWED_HOSTS`，并配置受信代理白名单 `trustedProxy`（`data/config.json` 配置键；当前管理台页面未提供该输入项，见 docs/deployment.md §六）
 
 完整步骤、全部配置项与故障排查见 [docs/deployment.md](docs/deployment.md) 与 [文档索引中的环境部署教程](docs/README.md)。
@@ -156,7 +208,7 @@ docker compose up -d --build
 |---|---|
 | `npm run selftest` |依赖加载（cheerio / turndown / tar / openai / playwright-core）与 LLM配置 |
 | `npm test` |冒烟：登录、单任务、批量、暂停续跑、崩溃恢复（沙箱内跑） |
-| `npm run test:unit` |门禁链七套件：HTTP基础设施 / 命名规范 / 排程 / 排程策略 / 配置布局契约 / 飞书 headless / 第三轮借鉴回归 |
+| `npm run test:unit` |门禁链十套件：HTTP基础设施 / 命名规范 / 排程 / 排程策略 / 配置布局契约 / 飞书 headless / 第三轮借鉴回归 / 管理员密码注入 / Cheerio ESM-CJS 兼容 / 非回环默认口令拒启 |
 | `npm run test:publisher` | Markdown→Gutenberg、WP客户端、图床签名、发布编排（含发布正确性四件套与链接改写） |
 | `npm run test:wp-assistant` |发布工作台：分页、查重归一、multipart、定时、诊断、预签名、冲突策略、本地图转存 |
 | `npm run test:r2-borrow` | robots尾斜杠补判 + Markdown skip锚清理 |
@@ -168,18 +220,54 @@ docker compose up -d --build
 
 ## 安全
 
-项目在首次发布前完成全量回归、依赖扫描与15项 HTTP渗透探测，**未发现 CRITICAL / HIGH漏洞**；已核实 SQL注入、鉴权绕过、路径穿越、SSRF、信息泄露、逻辑绕过六类攻击面均有防线。2026-11-17 增量复查与加固（会话 token 摘要入库、受信代理 XFF 右起解析、登录锁定延迟惩罚、发布助手凭据回显脱敏等）与残余风险、部署建议，均见 [文档索引中的安全审查报告](docs/README.md)。
+项目在首次发布前完成全量回归、依赖扫描与15项 HTTP渗透探测，覆盖 SQL注入、鉴权绕过、路径穿越、SSRF、信息泄露、逻辑绕过六类攻击面。2026-12-11 依赖审计结果：**0 vulnerabilities**；历史审查记录与残余风险见 [文档索引中的安全审查报告](docs/README.md)。
 
 交付前建议动作：
 
-1. 修改出厂管理员密码，并保持 `HOST=127.0.0.1`或置于 TLS反向代理之后；
+1. 通过 `ADMIN_PASSWORD` 初始化至少 8 位管理员密码，并保持 `HOST=127.0.0.1`或置于 TLS反向代理之后；非回环默认口令会拒绝启动；
 2. 生产环境设置 `CONFIG_CRYPTO_KEY`与 `DC_CREDENTIAL_KEY`；
 3. 把 `data/app.db`按凭据级资产保护（会话 token 已改 sha256 摘要入库、Cookie 可选加密，但库内仍有凭据密文与配置，见安全报告）；
 4. 不要把 `.env`、`data/`、`output/`提交到版本库或打入公开交付包。
 
+## 常见问题
+
+**支持哪些 Node.js 版本？**
+
+需要 Node.js ≥22.13.0 或 ≥23.4.0，推荐 Node 24；`node:sqlite` 是硬性依赖。
+
+**SPA 页面能抓吗？**
+
+可以。安装可选依赖 `playwright-core` 并配置系统 Chromium 后启用浏览器渲染；普通静态站点无需该依赖。
+
+**必须配置 WordPress 或 MinIO 吗？**
+
+不必。核心采集与 Markdown 归档可独立运行；WordPress、MinIO/S3、LLM 均为可选模块。
+
+**数据保存在哪里？**
+
+默认保存在 `data/config.json`、`data/app.db` 和 `output/`。Docker 部署通过卷持久化，重建容器不会丢失。
+
+**更多问题？**
+
+见 [使用说明](docs/usage.md) 与 [部署教程](docs/deployment.md)。
+
+## 路线图与贡献
+
+- 查看计划中的改进方向：[Roadmap](ROADMAP.md)
+- 参与开发、提交 Issue 或 PR：[贡献指南](CONTRIBUTING.md)
+- 安全漏洞请私下报告：[安全策略](SECURITY.md)
+
+欢迎提交真实使用场景、失败样本和可复现问题；新增采集通道或发布平台前请先创建 Issue 讨论。
+
+## 负责任使用
+
+本项目仅用于你有权访问的公开文档、授权知识库或自有站点。使用前请确认目标站点的 robots.txt、服务条款与访问频率限制；生产环境建议将 `robotsMode` 设为 `enforce`，并合理配置并发、限流与重试。禁止用于未授权抓取、凭据收集、绕过访问控制或侵犯第三方权益。
+
 ## 文档
 
 [部署教程](docs/deployment.md) · [使用说明](docs/usage.md) · [架构、安全与历史文档索引](docs/README.md) · [变更记录](CHANGELOG.md)
+
+如果这个项目帮你节省了文档整理时间，欢迎点一个 Star 支持后续维护。
 
 ## 许可与信息
 

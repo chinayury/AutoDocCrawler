@@ -4,6 +4,7 @@
 // F-57：比较一律走 sha256 摘要 + timingSafeEqual（常数时间，规避长度差抛错与时序侧信道）；直链 token 加 24h 有效期。
 // F-58：先验凭据再触磁盘/区分任务存在性——无任何凭据或凭据无效一律统一 401，杜绝「404=任务不存在 / 401=存在」探测面。
 import { createHash, timingSafeEqual } from 'node:crypto';
+import { Readable } from 'node:stream';
 import { basename } from 'node:path'; // 跨域授权最小修复：本文件 :65 basename(dir) 缺 import（服务层 F-13 路由拆分遗漏），经总控授权由数据层×前端域代补此一行
 import * as store from '../../db/store.mjs';
 import { log } from '../../core/log.mjs';
@@ -106,7 +107,7 @@ export function register(add) {
       'Content-Type': 'application/gzip',
       'Content-Disposition': contentDisposition(fileName),
     });
-    const stream = tar.c({ gzip: true, cwd: dir, onwarn: () => {} }, ['.']);
+    const stream = Readable.fromWeb(tar.c({ gzip: true, cwd: dir, onwarn: () => {} }, ['.']));
     stream.pipe(res);
     stream.on('error', e => {
       log.err(`打包失败：${e.message}`);

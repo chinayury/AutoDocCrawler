@@ -63,8 +63,8 @@ export const DEFAULTS = {
   wpConflictPolicy: 'skip',  // P04 发布冲突策略：更新路径发现「远端内容相对上次发布基准已被人工修改、且本地
                              // 内容亦有变更」时的处置——skip 跳过写入并出 warn 事件（默认，防覆盖人工编辑）
                              // | overwrite 覆盖远端继续更新。admin 面板控件随 T25 落地。
-  minioEndpoint: 'https://minio.example.com', // MinIO/S3 兼容端点（path-style 访问）
-  minioBucket: 'developer',  // 图床桶
+  minioEndpoint: '',           // MinIO/S3 兼容端点（path-style 访问），空=未配置
+  minioBucket: '',             // 图床桶，空=未配置
   minioAccessKey: '',
   minioSecretKey: '',
   minioPrefix: 'wp-media',   // 对象键前缀（发布图片落在 <prefix>/<yyyyMM>/<sha1>.<ext>）
@@ -266,22 +266,43 @@ function decryptValue(v, keyName = '') {
   }
 }
 
+function initialAdminPassword() {
+  const pwd = String(process.env.ADMIN_PASSWORD || '').trim();
+  if (pwd && pwd.length < 8) throw new Error('ADMIN_PASSWORD 至少需要 8 位字符');
+  return pwd;
+}
+
+function applyInitialAdminPassword(data) {
+  const pwd = initialAdminPassword();
+  if (!pwd) return data;
+  const stored = String(data.adminPasswordHash || '');
+  if (stored && !verifyPassword('admin123', stored)) return data;
+  if (decryptFailureKeys().length) {
+    throw new Error('ADMIN_PASSWORD 初始化失败：config.json 存在无法解密的敏感字段，请先设置正确的 CONFIG_CRYPTO_KEY');
+  }
+  const next = { ...data, adminPasswordHash: hashPassword(pwd) };
+  persist(next);
+  log.info('已使用 ADMIN_PASSWORD 初始化管理员口令并保存哈希');
+  return next;
+}
+
 function load() {
+  let data;
   try {
     const raw = readFileSync(CONFIG_PATH, 'utf8');
-    const data = { ...DEFAULTS, ...JSON.parse(raw) };
+    data = { ...DEFAULTS, ...JSON.parse(raw) };
     for (const k of MASK_KEYS) data[k] = decryptValue(data[k], k); // 缓存持明文（运行时 settings/登录链需要）
-    return data;
   } catch (e) {
     // P2 修复（2026-10-15 收口三轮）：解析失败原来静默回退 DEFAULTS——磁盘满/写入中断导致的截断
     // config.json 会让 llmApiKey/outputDir/飞书 Cookie 全部悄悄重置为出厂值且无迹可查。现在明确告警
     // 并把坏文件备份为 .corrupt-<ts>，管理员可据此恢复。
     if (e.code !== 'ENOENT') {
       log.err(`data/config.json 读取或解析失败（已回退默认配置）：${e.message}`);
-      try { copyFileSync(CONFIG_PATH, `${CONFIG_PATH}.corrupt-${Date.now()}`); } catch { /* 备份失败不阻断启动 */ }
+      try { copyFileSync(CONFIG_PATH, `${CONFIG_PATH}.corrupt-${Date.now()}`); } catch { /* 备份失败不阻断 */ }
     }
-    return { ...DEFAULTS };
+    data = { ...DEFAULTS };
   }
+  return applyInitialAdminPassword(data);
 }
 
 function persist(data) {

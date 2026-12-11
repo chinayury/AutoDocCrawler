@@ -18,7 +18,7 @@
 | 版本声明位置 | `package.json`（权威）+ `VERSION`（打包/部署脚本读取）；运行时经 `GET /api/health` 动态读取 package.json，登录页页脚实时读取探针——源码/文档/前端不硬编码版本副本 |
 | 构建/安装命令 | `npm ci`（按 lock 安装；勿换 pnpm/yarn） |
 | 验证命令 | `npm run selftest`；`npm test`（冒烟沙箱）；`npm run test:unit / test:publisher / test:wp-assistant / test:r2-borrow`；`node tests/unit-converter.mjs`（golden）；`node tests/e2e-gate.mjs`（e2e 五套件） |
-| CI 配置 | 无 `.gitlab-ci.yml` / `.github/workflows`；Release 走手动流程（GitHub Releases API + 上传程序包，推 `v*` 标签） |
+| CI 配置 | `.github/workflows/ci.yml`（Linux Node 22/24 全量门禁、Windows 冒烟、源码包）；`.github/workflows/release.yml`（`v*` 标签自动创建 Release） |
 | 打包入口 | `scripts/build-package.mjs`（校验版本及锁文件，生成并解压核验两种源码包；`--output-dir` 可指定输出目录，须支持硬链接） |
 | 容器部署 | Docker：`docker-compose.yml`，服务 `doc-crawler`，端口 8787:8787，数据卷 `./data`、`./output`；测试机连接信息由用户本机凭据文件运行时提供，不回显、不入库 |
 | Release 包名 | `AutoDocCrawler-<version>-win64.zip` / `-linux64.tar.gz`（按 build-package.mjs 输出为准） |

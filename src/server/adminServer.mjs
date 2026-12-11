@@ -108,14 +108,13 @@ export function registerRoutes() {
 }
 
 // F-01/F-48：默认密码提示仅在 adminPasswordHash 等于默认哈希时出现，且不再明文打印口令本身
-// （口令入日志本身即泄漏面）。非回环绑定 + 默认密码 = F-01 P0 攻击面（同网段任意主机可接管），显式告警。
+// （口令入日志本身即泄漏面）。非回环绑定 + 默认密码 = F-01 P0 攻击面，直接拒绝启动。
 function startupPasswordNotice(host) {
   if (!isDefaultPassword()) return;
   if (isLoopbackIp(host)) {
     log.warn('管理员密码仍为出厂默认——请尽快在「配置中枢 · 安全与访问」中修改（本机回环绑定，风险受限）');
   } else {
-    log.err(`安全告警：服务绑定在非回环地址（${host}）且管理员密码仍为出厂默认——同网段任意主机可接管管理台`
-      + '（账号矩阵 Cookie / llmApiKey 明文可读）。请立即修改密码（POST /api/config {adminPassword}），'
-      + '或将 HOST 收敛为 127.0.0.1 并置于反向代理/TLS 之后。非本机来源的 API 调用将被强制改密门 403 拦截。');
+    console.error('✗ 安全拒绝启动：服务绑定在非回环地址且管理员密码仍为出厂默认。请设置 ADMIN_PASSWORD（至少 8 位），或先在本机回环实例中修改管理员密码。');
+    process.exit(1);
   }
 }

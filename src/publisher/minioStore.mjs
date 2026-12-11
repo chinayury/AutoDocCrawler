@@ -1,6 +1,6 @@
 // MinIO/S3 兼容图床客户端（发布链路；零依赖——node:crypto + node:http(s)）
 // - AWS SigV4 path-style 签名（/<bucket>/<key>），us-east-1（MinIO 对非本地区域按 us-east-1 校验）
-// - HTTPS 一律强制 TLS1.2 上限：实测 minio.example.com 的 nginx 前端会忽略 Node 默认的 TLS1.3 ClientHello
+// - HTTPS 一律强制 TLS1.2 上限：部分 MinIO 前端会忽略 Node 默认的 TLS1.3 ClientHello
 //   导致握手挂死（见 deploy-tools 侧 minio-upload.ps1 注释）；TLS1.2 为全兼容底线，不做成配置项
 // - 幂等上传：PUT 前 HEAD 探测，对象已存在即跳过（发布重跑/多章节同图零重复上传）
 // - 对象键：<prefix>/<yyyyMM>/<sha1(内容)>.<ext> —— 内容寻址：同一张图跨任务/跨章节天然去重
@@ -267,7 +267,7 @@ export function createMinioClient({ endpoint, bucket, accessKey, secretKey, pref
     // 显式入口：探测+缺失自建（发布编排/诊断可用；不缓存结果——调用方需实时结论时用）
     async ensureBucket() { return ensureBucketImpl(); },
     // 存在性探测：ListObjectsV2 prefix 精确比对。
-    // 不用 HeadObject：minio.example.com 前面的 nginx 会把 HEAD 改写成 GET 转发，SigV4 按签名方法
+    // 不用 HeadObject：部分 MinIO 前端会把 HEAD 改写成 GET 转发，SigV4 按签名方法
     // HEAD 计算、服务端按 GET 校验 → 已存在对象也必 403（SignatureDoesNotMatch），HEAD 不可用；
     // list 走 GET 签名路径（ping/归档上传实测可用）。探测失败保守按「不存在」处理，由 PUT 暴露真实错误。
     async exists(key) {
