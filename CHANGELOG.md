@@ -252,3 +252,9 @@
 ## [未发布] 2026-12-11 · Release 工作流幂等性
 
 - Release 创建与附件上传改为幂等操作，已存在 Release 时仅更新附件，避免重复发布失败。
+
+## [未发布] 2026-12-16 · 许可证变更 MIT
+
+- 项目许可证由 AGPL-3.0-or-later 变更为 MIT：新增标准 MIT `LICENSE`（版权声明保留「智维ITMSKY」），原 AGPL 正文归档为 `LICENSE-AGPL-3.0-archive`。
+- `package.json` 与 lockfile 许可元数据同步为 MIT；README 徽章与许可章节更新，并注明历史版本（v0.2.10 及更早）仍按 AGPL-3.0-or-later 发布、以对应程序包内附带 LICENSE 为准。
+- 前置校验：仓库历史提交作者与 GitHub 贡献者均为同一权利人，无外部贡献者权益；生产依赖 72 个已安装包无 GPL 族许可证，不存在 AGPL 传染输入；源码无许可头注释，无需逐文件改写。

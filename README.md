@@ -1,6 +1,6 @@
 # AutoDocCrawler
 
-[![License: AGPL-3.0-or-later](https://img.shields.io/badge/License-AGPL--3.0--or--later-blue.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![Node.js](https://img.shields.io/badge/Node.js-%E2%89%A522.13-339933.svg)](https://nodejs.org/)
 [![Tests](https://github.com/chinayury/AutoDocCrawler/actions/workflows/ci.yml/badge.svg)](https://github.com/chinayury/AutoDocCrawler/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/chinayury/AutoDocCrawler?include_prereleases&style=flat-square)](https://github.com/chinayury/AutoDocCrawler/releases)
@@ -274,10 +274,9 @@ docker compose up -d --build
 开发者：智维ITMSKY
 版权：Copyright (C) 2026 智维ITMSKY
 官网：http://www.itmsky.com
-许可证：GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later，见 LICENSE）
-SPDX-License-Identifier: AGPL-3.0-or-later
+许可证：MIT License（见 LICENSE）
+SPDX-License-Identifier: MIT
 
-> 本程序是自由软件：你可以遵照 GNU Affero 通用公共许可证第3版或后续版本的规定，重新分发和/或修改它。
-> 本程序旨在广泛共享，但不提供任何担保；甚至不包含适销性和特定用途适用性的默示保证。详情请参阅 GNU Affero General Public License。
-> 如果你修改本程序并通过网络向公众提供服务（SaaS、Web、API等在线服务），你必须向该服务的使用者提供对应修改后的完整源代码。
-> 你应当随本程序一同收到 GNU Affero General Public License 的副本；如未收到，详见 <https://www.gnu.org/licenses/>。
+> 本软件按 MIT 许可证授权：任何人都可以免费获取、使用、修改、合并、出版、分发、再许可和销售本软件的副本，唯一条件是在所有副本或实质部分中保留上述版权声明与本许可声明。
+> 本软件按「现状」提供，不附带任何明示或默示的担保，包括但不限于适销性和特定用途适用性的担保。作者或版权持有人不对任何索赔、损害或其他责任负责。
+> 历史版本（v0.2.10 及更早）按 GNU Affero General Public License v3.0 or later 发布，其归档许可正文见 LICENSE-AGPL-3.0-archive；以对应版本程序包内附带的 LICENSE 为准。

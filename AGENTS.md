@@ -22,7 +22,7 @@
 | 打包入口 | `scripts/build-package.mjs`（校验版本及锁文件，生成并解压核验两种源码包；`--output-dir` 可指定输出目录，须支持硬链接） |
 | 容器部署 | Docker：`docker-compose.yml`，服务 `doc-crawler`，端口 8787:8787，数据卷 `./data`、`./output`；测试机连接信息由用户本机凭据文件运行时提供，不回显、不入库 |
 | Release 包名 | `AutoDocCrawler-<version>-win64.zip` / `-linux64.tar.gz`（按 build-package.mjs 输出为准） |
-| 许可证 | GNU Affero General Public License v3.0 or later（AGPL-3.0-or-later）；完整正文见 `LICENSE` |
+| 许可证 | MIT License（2026-12-16 起；历史版本 v0.2.10 及更早为 AGPL-3.0-or-later，归档正文见 `LICENSE-AGPL-3.0-archive`）|
 | GitHub | `chinayury/AutoDocCrawler`，默认分支 `main`；推送/发布须先通过测试机落地验证；GitLab / Gitee 已弃用 |
 
 ## 目录
