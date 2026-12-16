@@ -258,3 +258,8 @@
 - 项目许可证统一为 MIT：新增标准 MIT `LICENSE`（版权声明保留「智维ITMSKY」），仓库内不再保留其他许可正文与许可声明。
 - `package.json` 与 lockfile 许可元数据同步为 MIT；README 徽章与许可章节改写为 MIT 条款摘要。
 - 前置校验：仓库历史提交作者与 GitHub 贡献者均为同一权利人，无外部贡献者权益；生产依赖 72 个已安装包均为宽松许可，不存在传染性许可输入；源码无许可头注释，无需逐文件改写。
+
+## [未发布] 2026-12-16 · 工作流凭据与动作版本固定
+
+- GitHub Actions 全部检出步骤关闭凭据持久化（`persist-credentials: false`），发布作业执行依赖安装脚本时不再能读取仓库令牌。
+- `actions/checkout`、`actions/setup-node`、`actions/upload-artifact` 由浮动 `@v4` 固定到具体提交（v4.4.0 / v4.4.0 / v4.6.2）。
