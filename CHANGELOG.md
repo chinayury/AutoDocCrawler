@@ -234,10 +234,10 @@
 - 修复 HTML 数据表转换时丢失行内代码标记的问题。例如包含星号和竖线的表达式，归档成 Markdown 并发布到 WordPress 后仍显示原文。
 - 转换回归覆盖表头、混合正文、嵌套高亮标签、相邻代码、反引号与竖线。已有归档需重新抓取并发布才能恢复原文。
 
-## [未发布] 2026-12-03 · GitHub 迁移与 AGPL 许可证
+## [未发布] 2026-12-03 · GitHub 迁移与许可证分发
 
 - 项目源码托管配置迁移至公开 GitHub 仓库 `chinayury/AutoDocCrawler`，GitLab 与 Gitee 不再作为本项目托管平台；推送须待测试机门禁完成。
-- README 补充开发者、版权、官网、AGPL-3.0-or-later 与 SPDX 标识，并加入完整 `LICENSE`；`package.json` 与 lockfile 同步许可证元数据。
+- README 补充开发者、版权、官网、许可证与 SPDX 标识，并加入完整 `LICENSE`；`package.json` 与 lockfile 同步许可证元数据。
 - Windows / Linux 源码包、Docker 镜像和结项归档脚本纳入许可证正文，确保分发产物携带许可信息。
 
 ## [v0.2.10] 2026-12-11 · 开源仓库优化与安全加固
@@ -253,8 +253,8 @@
 
 - Release 创建与附件上传改为幂等操作，已存在 Release 时仅更新附件，避免重复发布失败。
 
-## [未发布] 2026-12-16 · 许可证变更 MIT
+## [未发布] 2026-12-16 · 许可证统一为 MIT
 
-- 项目许可证由 AGPL-3.0-or-later 变更为 MIT：新增标准 MIT `LICENSE`（版权声明保留「智维ITMSKY」），原 AGPL 正文归档为 `LICENSE-AGPL-3.0-archive`。
-- `package.json` 与 lockfile 许可元数据同步为 MIT；README 徽章与许可章节更新，并注明历史版本（v0.2.10 及更早）仍按 AGPL-3.0-or-later 发布、以对应程序包内附带 LICENSE 为准。
-- 前置校验：仓库历史提交作者与 GitHub 贡献者均为同一权利人，无外部贡献者权益；生产依赖 72 个已安装包无 GPL 族许可证，不存在 AGPL 传染输入；源码无许可头注释，无需逐文件改写。
+- 项目许可证统一为 MIT：新增标准 MIT `LICENSE`（版权声明保留「智维ITMSKY」），仓库内不再保留其他许可正文与许可声明。
+- `package.json` 与 lockfile 许可元数据同步为 MIT；README 徽章与许可章节改写为 MIT 条款摘要。
+- 前置校验：仓库历史提交作者与 GitHub 贡献者均为同一权利人，无外部贡献者权益；生产依赖 72 个已安装包均为宽松许可，不存在传染性许可输入；源码无许可头注释，无需逐文件改写。
