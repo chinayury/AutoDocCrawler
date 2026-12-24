@@ -1,6 +1,6 @@
 {
   "name": "auto-doc-crawler",
-  "version": "0.2.10",
+  "version": "0.2.11",
   "license": "MIT",
   "description": "自动化文档站点离线归档工具：任务引擎驱动、SQLite 持久化、完整性校验、管理后台与四通道采集（API/知识库/repo 镜像/站点抓取）",
   "type": "module",
@@ -38,6 +38,11 @@
   },
   "overrides": {
     "css-select": "7.0.0",
-    "css-what": "8.1.0"
+    "css-what": "8.1.0",
+    "domutils": "4.1.2",
+    "parse5": "8.1.1",
+    "parse5-htmlparser2-tree-adapter": "8.0.2",
+    "parse5-parser-stream": "8.1.1",
+    "htmlparser2": "12.0.0"
   }
 }

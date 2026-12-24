@@ -263,3 +263,9 @@
 
 - GitHub Actions 全部检出步骤关闭凭据持久化（`persist-credentials: false`），发布作业执行依赖安装脚本时不再能读取仓库令牌。
 - `actions/checkout`、`actions/setup-node`、`actions/upload-artifact` 由浮动 `@v4` 固定到具体提交（v4.4.0 / v4.4.0 / v4.6.2）。
+
+## [v0.2.11] 2026-12-24 · 依赖安全修复
+
+- 修复 `cheerio@1.2.0` 依赖链的 7 个 high 级审计漏洞：通过 `overrides` 将 `domutils` 升至 4.1.2、`parse5` 升至 8.1.1、`parse5-htmlparser2-tree-adapter` 升至 8.0.2、`parse5-parser-stream` 升至 8.1.1、`htmlparser2` 升至 12.0.0（均为上游已修复版本线）。
+- `scripts/patch-cheerio-select.mjs` 补充 `domutils` 4 兼容补丁：`cheerio-select` 的 `DomUtils.isTag` 改用 `domhandler` 导出的 `isTag`，ESM 与 CJS 两个入口均覆盖。
+- 验证：`npm audit --omit=dev` 0 漏洞；selftest、smoke、unit、publisher、wp-assistant、r2-borrow、converter golden 与 e2e-gate（90 pass / 0 fail / 4 blocked）全部通过；`npm ci` 干净安装后复核通过。
