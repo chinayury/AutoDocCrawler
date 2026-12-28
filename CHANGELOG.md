@@ -269,3 +269,10 @@
 - 修复 `cheerio@1.2.0` 依赖链的 7 个 high 级审计漏洞：通过 `overrides` 将 `domutils` 升至 4.1.2、`parse5` 升至 8.1.1、`parse5-htmlparser2-tree-adapter` 升至 8.0.2、`parse5-parser-stream` 升至 8.1.1、`htmlparser2` 升至 12.0.0（均为上游已修复版本线）。
 - `scripts/patch-cheerio-select.mjs` 补充 `domutils` 4 兼容补丁：`cheerio-select` 的 `DomUtils.isTag` 改用 `domhandler` 导出的 `isTag`，ESM 与 CJS 两个入口均覆盖。
 - 验证：`npm audit --omit=dev` 0 漏洞；selftest、smoke、unit、publisher、wp-assistant、r2-borrow、converter golden 与 e2e-gate（90 pass / 0 fail / 4 blocked）全部通过；`npm ci` 干净安装后复核通过。
+
+## [v0.2.12] 2026-12-28 · 任务租约丢失协停与条件写
+
+- 任务引擎心跳改为检查续约结果：`renewLease()` 返回 false（租约已被接管或行被重置）时置租约丢失标志并协停执行体，不再继续执行并覆盖目标状态。
+- 执行路径状态写改为条件写：结果、完成、失败、重试、取消、周期归档、完整性报告与 autoTune 参数写均带租约归属（及运行状态）前置条件；条件不满足时放弃写入，由新持有者完成收敛。`updateTarget` 支持 `whereLeaseOwner` / `whereStatuses`，`finishTargetAndTask` 在条件未满足时返回 `conditionFailed` 且不收敛任务；`TaskQueue.scheduleRetry` 支持透传条件。
+- 新增 `tests/unit-lease-loss.mjs` 并接入 `npm run test:unit`：覆盖续约语义、条件写、任务收敛门禁、心跳回调与本地文档站并发租约丢失场景。
+

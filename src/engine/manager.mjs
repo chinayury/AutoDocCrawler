@@ -123,17 +123,36 @@ function isRetryableError(e) {
   return true; // 其余（网络抖动/EMFILE 等）默认可重试，受 maxAttempts 约束
 }
 
+// 租约心跳（导出仅供单测 tests/unit-lease-loss.mjs）：每 intervalMs 续约一次；renewLease 返回 false 说明
+// 本 worker 已不再是租约持有者（租约过期被他人接管、行被重置等）——首次发现即回调 onLost（仅一次），
+// 由调用方置租约丢失标志协停执行体。续约抛错（DB 瞬时抖动）不视为丢失，下个周期再试。
+export function startLeaseHeartbeat({ store, targetId, workerId, leaseMs, intervalMs = 30000, onLost = () => {} }) {
+  let lost = false;
+  const hb = setInterval(() => {
+    try {
+      if (!store.renewLease(targetId, workerId, leaseMs) && !lost) {
+        lost = true;
+        try { onLost(); } catch { /* 回调异常不影响心跳 */ }
+      }
+    } catch { /* 心跳失败下次再试 */ }
+  }, Math.max(1, Number(intervalMs) || 30000));
+  if (typeof hb.unref === 'function') hb.unref();
+  return { stop: () => clearInterval(hb), isLost: () => lost };
+}
+
 export class TaskManager {
   constructor({ dbPath = undefined, workerId = randomId('w'), targetConcurrency = 2,
-                pollIntervalMs = 300, leaseMs = 120000 } = {}) { // bench: new TaskManager() 无参可用（§14.1.4）
+                pollIntervalMs = 300, leaseMs = 120000, heartbeatMs = 30000 } = {}) { // bench: new TaskManager() 无参可用（§14.1.4）
     this.dbPath = dbPath;
     this.workerId = workerId;
     this.targetConcurrency = Number(targetConcurrency) || 2; // 全局兜底上限；单任务 cap = task.params.targetConcurrency ?? 本值
     this.pollIntervalMs = pollIntervalMs;
     this.leaseMs = leaseMs;
+    this.heartbeatMs = Number(heartbeatMs) > 0 ? Number(heartbeatMs) : 30000; // 租约心跳周期（默认 30s，与旧硬编码一致）
     this.inflight = new Map();       // targetId -> { promise, taskId }（内存级防重 §10.2）
     this.dedupInflight = new Map();  // dedupKey -> targetId（同 tick 防重复领取）
     this.cancelFlags = new Set();    // 协停标志（targetId 级；cancel 置位；执行体在单元/检查点响应，跑完标 canceled）
+    this.leaseLostFlags = new Set(); // 租约丢失标志（targetId 级）：心跳 renewLease()===false 置位 → 协停执行体，后续状态写一律带租约条件
     this.taskCancelFlags = new Set(); // 协停标志（taskId 级，缺陷②修复）：cancel 置位 → 目标执行的 cancelled 回调据此快速协停；
                                       // resume/refetch 重新激活任务时清除（取消过的任务复活后不再被旧标志协停）
     // 暂停登记（taskId 级，进程内）：pause 先登记后冻结目标行；#onClaimed 领取闸据此把「已领取但父任务
@@ -415,6 +434,7 @@ export class TaskManager {
       this.inflight.delete(target.id);
       if (dedupKey && this.dedupInflight.get(dedupKey) === target.id) this.dedupInflight.delete(dedupKey);
       this.cancelFlags.delete(target.id);
+      this.leaseLostFlags.delete(target.id);
     });
     return p; // runLoop 不 await（并发派发）；in-flight 登记在上方同步完成
   }
@@ -478,8 +498,11 @@ export class TaskManager {
     if (!task) { try { await store.updateTarget(target.id, { status: 'failed', error: '父任务不存在' }); } catch { /* ignore */ } return; }
     if (this.#isTaskCancelled(task.id)) { // 执行体启动前的协停闸（与 #onClaimed 门双保险）：不启动执行，直接落 canceled
       try {
-        await store.updateTarget(target.id, { status: 'canceled', error: '任务被取消（协停）', leaseOwner: null, leaseExpiresAt: null });
-        await this.#event(task.id, target.id, 'warn', '⏹ 目标已协停取消（未进入执行体）');
+        const canceled = await store.updateTarget(target.id, {
+          status: 'canceled', error: '任务被取消（协停）', leaseOwner: null, leaseExpiresAt: null,
+          whereLeaseOwner: this.workerId, whereStatuses: ['running'],
+        });
+        if (canceled) await this.#event(task.id, target.id, 'warn', '⏹ 目标已协停取消（未进入执行体）');
       } catch { /* ignore */ }
       await this.#finishTaskIfTerminal(task.id);
       return;
@@ -487,16 +510,27 @@ export class TaskManager {
     const params = await this.#resolveParams(task, target);
     const attempt = (Number(target.attempt) || 0) + 1;
     const maxAttempts = Number(target.maxAttempts) || 3;
-    await store.updateTarget(target.id, {
+    // 领取确认写（条件：仍持租约且 running）。领取与进入执行体之间的窗口若租约被他人接管（租约过期后被重新领取），
+    // 不启动执行、不覆盖新持有者的行状态。
+    const claimed = await store.updateTarget(target.id, {
       status: 'running', attempt, error: null,
       leaseOwner: this.workerId, leaseExpiresAt: Date.now() + this.leaseMs,
+      whereLeaseOwner: this.workerId, whereStatuses: ['running'],
     });
+    if (!claimed) { this.leaseLostFlags.add(target.id); return; }
     if (!this._startedTasks.has(task.id)) { // 任务级 startedAt/status（幂等防抖）
       this._startedTasks.add(task.id);
       try { await store.updateTask(task.id, { status: 'running', startedAt: Date.now() }); } catch { /* ignore */ }
     }
-    const hb = setInterval(() => { try { store.renewLease(target.id, this.workerId, this.leaseMs); } catch { /* 心跳失败下次再试 */ } }, 30000); // 长目标心跳续约（§10.2）
-    if (typeof hb.unref === 'function') hb.unref();
+    // 长目标心跳续约（§10.2）：renewLease()===false 说明租约已被他人接管/行被重置 → 置租约丢失标志，协停执行体
+    // （cancelled 回调），后续状态写一律带租约条件（whereLeaseOwner），绝不覆盖新持有者。
+    const hb = startLeaseHeartbeat({
+      store, targetId: target.id, workerId: this.workerId, leaseMs: this.leaseMs, intervalMs: this.heartbeatMs,
+      onLost: () => {
+        this.leaseLostFlags.add(target.id);
+        void this.#event(task.id, target.id, 'warn', `⚠ 目标 ${target.seq}. ${target.type}:${target.target} 租约丢失：执行体协停，放弃本轮状态写入`).catch(() => {});
+      },
+    });
     // E2（质量审计）：task.outputDir 存在「insert 与回填之间崩溃」的空窗（原回落 '.' 会把产物写进
     // 进程 CWD 而非 output 根）。空窗时按建任务同一口径（<settings.outputDir>/<taskId>_<name>）
     // 现场重算并回填，杜绝 CWD 相对路径。
@@ -515,19 +549,36 @@ export class TaskManager {
       // opts.cancelled → runStageAdapter → runStages → createRunCtx 消费（pipeline.mjs 单元边界检查点已就绪）。
       // 透传已接通：orchestrator.run / autonomous.runAutonomous 均接收 cancelled 并原样写入通道 run opts
       // （orchestrator.mjs:59 / autonomous.mjs:85 均已透传；早期「未透传」记述已过期）。
-      // 契约钉死：键名 cancelled、值 () => boolean。
-      const cancelled = () => this.#isTaskCancelled(task.id);
+      // 契约钉死：键名 cancelled、值 () => boolean。租约丢失同样视为协停（执行体在检查点退出）。
+      const cancelled = () => this.#isTaskCancelled(task.id) || this.leaseLostFlags.has(target.id);
       await logContext.run({ taskId: task.id, targetId: target.id }, async () => {
         manifest = target.type === 'keyword'
     ? await (await import('../crawler/autonomous.mjs')).runAutonomous({ keyword: target.target, outputDir: outDir, siteName: pick(target, 'siteName') || undefined, noImages: !!params.noImages, idx: 1, params, cancelled })
     : await (await import('../crawler/orchestrator.mjs')).run({ url: target.target, outputDir: outDir, siteName: pick(target, 'siteName') || undefined, noImages: !!params.noImages, idx: 1, params, cancelled });
       });
-      // manifest → result；channel/strategy 回填（§3.1）
-      await store.updateTarget(target.id, { result: manifest || null, channel: manifest?.channel ?? null, strategy: manifest?.strategy ?? null, outputDir: outDir });
+      // 租约丢失（心跳发现或条件写未生效）：本轮结果作废，不写目标行——行已归新持有者，任何写入都会覆盖其状态
+      if (this.leaseLostFlags.has(target.id)) {
+        await this.#event(task.id, target.id, 'warn', `⚠ 目标 ${target.seq}. ${target.type}:${target.target} 租约丢失，放弃本轮结果写入`);
+        return;
+      }
+      // manifest → result；channel/strategy 回填（§3.1）。条件写（仍持租约且 running）：租约在检查与写入之间
+      // 被接管时返回 null → 按租约丢失处理，不覆盖新持有者。
+      const resultSaved = await store.updateTarget(target.id, {
+        result: manifest || null, channel: manifest?.channel ?? null, strategy: manifest?.strategy ?? null, outputDir: outDir,
+        whereLeaseOwner: this.workerId, whereStatuses: ['running'],
+      });
+      if (!resultSaved) {
+        this.leaseLostFlags.add(target.id);
+        await this.#event(task.id, target.id, 'warn', `⚠ 目标 ${target.seq}. ${target.type}:${target.target} 租约已丢失，放弃本轮结果写入`);
+        return;
+      }
       const coStopped = this.cancelFlags.has(target.id) || this.#isTaskCancelled(task.id);
       if (coStopped) {
-        await store.updateTarget(target.id, { status: 'canceled', error: '任务被取消（协停）' });
-        await this.#event(task.id, target.id, 'warn', '⏹ 目标已协停取消（结果已保留）');
+        const canceled = await store.updateTarget(target.id, {
+          status: 'canceled', error: '任务被取消（协停）',
+          whereLeaseOwner: this.workerId, whereStatuses: ['running'],
+        });
+        if (canceled) await this.#event(task.id, target.id, 'warn', '⏹ 目标已协停取消（结果已保留）');
       } else {
         // 完整性校验（R4：done 后 checkTarget → integrity；返回 report 供 autoTune 消费信号）
         const integrity = await this.#runIntegrity({ target, task, manifest, outDir, params });
@@ -545,8 +596,14 @@ export class TaskManager {
         // 且每 30s 一轮无限重抓）。约定收窄为：done 行的 next_run_at 只由 #scheduleRearchive 写入
         // （未配周期则为 NULL），其余路径一律清空。清空后 #scheduleRearchive 仍在其后登记，顺序正确。
         const settled = await this.#convergeTargetAndTask({
-          targetId: target.id, taskId: task.id, targetPatch: { status: 'done', nextRunAt: null },
+          targetId: target.id, taskId: task.id,
+          targetPatch: { status: 'done', nextRunAt: null, whereLeaseOwner: this.workerId, whereStatuses: ['running'] },
         });
+        if (settled?.conditionFailed) { // 条件写未生效（租约已被接管）：不补发完成事件，交由新持有者收敛
+          this.leaseLostFlags.add(target.id);
+          await this.#event(task.id, target.id, 'warn', `⚠ 目标 ${target.seq}. ${target.type}:${target.target} 租约已丢失，未写入完成状态`);
+          return;
+        }
         await this.#event(task.id, target.id, 'ok', `✓ 目标 ${target.seq}. ${target.type}:${target.target} 完成（channel=${manifest?.channel || '?'} / ${manifest?.chapters ?? '?'} 章节 / ${manifest?.files ?? '?'} 文件 / ${manifest?.failures ?? '?'} 失败）`);
         await this.#emitTaskSettled(task.id, settled);
         await this.#scheduleRearchive({ task, target, params }); // A5：配置了间隔则登记下次归档时刻（状态仍 done）
@@ -554,7 +611,7 @@ export class TaskManager {
     } catch (e) {
       await this.#handleTargetError({ target, task, attempt, maxAttempts, params, manifest, error: e });
     } finally {
-      clearInterval(hb);
+      hb.stop();
       await this.#touchProgress(task.id, true);   // 目标终态强制刷 progress/summary（§13.3）
       await this.#finishTaskIfTerminal(task.id);
     }
@@ -592,7 +649,8 @@ export class TaskManager {
           `周期归档间隔 ${raw}ms 越界，已按边界 ${interval}ms 执行（允许范围 ${REARCHIVE_MIN_MS}～${REARCHIVE_MAX_MS}ms）`);
       }
       const nextAt = Date.now() + interval;
-      await store.updateTarget(target.id, { nextRunAt: nextAt });
+      const saved = await store.updateTarget(target.id, { nextRunAt: nextAt, whereLeaseOwner: this.workerId });
+      if (!saved) return; // 租约已被接管（写未生效）：不补发登记事件，交给新持有者
       await this.#event(task.id, target.id, 'step',
         `↻ 已登记周期归档：下次将于 ${new Date(nextAt).toISOString()} 重跑（间隔 ${Math.round(interval / 60000)} 分钟）`);
     } catch (e) {
@@ -603,9 +661,16 @@ export class TaskManager {
     const store = await this.#store();
     const msg = String(error?.message || error);
     try {
+      if (this.leaseLostFlags.has(target.id)) { // 租约已丢：不写失败/重试状态（行归新持有者，写入即覆盖其状态）
+        await this.#event(task.id, target.id, 'warn', `⚠ 目标 ${target.seq}. ${target.type}:${target.target} 租约丢失，跳过失败状态写入：${msg}`);
+        return;
+      }
       if (this.cancelFlags.has(target.id) || this.#isTaskCancelled(task.id)) { // 协停（缺陷②）：目标级或任务级取消标志都算
-        await store.updateTarget(target.id, { status: 'canceled', error: `任务被取消（协停）：${msg}` });
-        await this.#event(task.id, target.id, 'warn', `⏹ 目标已协停取消（${msg}）`);
+        const canceled = await store.updateTarget(target.id, {
+          status: 'canceled', error: `任务被取消（协停）：${msg}`,
+          whereLeaseOwner: this.workerId, whereStatuses: ['running'],
+        });
+        if (canceled) await this.#event(task.id, target.id, 'warn', `⏹ 目标已协停取消（${msg}）`);
         return;
       }
       if (isRetryableError(error) && attempt < maxAttempts) {
@@ -615,14 +680,25 @@ export class TaskManager {
         // 而 claimTarget 的租约闸（lease_owner 非空且未过期就不领）会把这行挡到 lease_expires_at
         // （≤ leaseMs=120s）——快速失败的重试退避被拉平到租约剩余时间，用户看到「失败了却半天不重试」。
         // resume 与周期 sweep 早就清租约，唯独重试/refetch 漏了（store.mjs:266-269 自述为待收口项）。
-        const nextRunAt = await this.queue.scheduleRetry({ ...target, params }, error, attempt);
-        await store.updateTarget(target.id, { status: 'pending', error: msg, leaseOwner: null, leaseExpiresAt: null });
-        await this.#event(task.id, target.id, 'warn', `↻ 目标失败将重试（attempt ${attempt}/${maxAttempts}）：${msg}`, { nextRunAt });
+        // 两处写都带租约条件（仍持租约且 running）：租约已丢时写不生效，不覆盖新持有者。
+        const nextRunAt = await this.queue.scheduleRetry({ ...target, params }, error, attempt,
+          { whereLeaseOwner: this.workerId, whereStatuses: ['running'] });
+        const retried = await store.updateTarget(target.id, {
+          status: 'pending', error: msg, leaseOwner: null, leaseExpiresAt: null,
+          whereLeaseOwner: this.workerId, whereStatuses: ['running'],
+        });
+        if (retried) await this.#event(task.id, target.id, 'warn', `↻ 目标失败将重试（attempt ${attempt}/${maxAttempts}）：${msg}`, { nextRunAt });
       } else {
         // 终态失败与任务收敛同事务落库（§10.2，同 #executeTarget 成功路径）：防「目标已 failed、任务仍 running」读窗口
         const settled = await this.#convergeTargetAndTask({
-          targetId: target.id, taskId: task.id, targetPatch: { status: 'failed', error: msg },
+          targetId: target.id, taskId: task.id,
+          targetPatch: { status: 'failed', error: msg, whereLeaseOwner: this.workerId, whereStatuses: ['running'] },
         });
+        if (settled?.conditionFailed) { // 条件写未生效（租约已被接管）：不补发失败事件，交由新持有者收敛
+          this.leaseLostFlags.add(target.id);
+          await this.#event(task.id, target.id, 'warn', `⚠ 目标 ${target.seq}. ${target.type}:${target.target} 租约已丢失，未写入失败状态`);
+          return;
+        }
         await this.#event(task.id, target.id, 'err', `✗ 目标失败（attempt ${attempt}/${maxAttempts}${isRetryableError(error) ? '，重试耗尽' : '，不可重试'}）：${msg}`);
         await this.#emitTaskSettled(task.id, settled);
         // 目标收敛为 failed 同样是收敛点：error 信号存在才可能触发 LLM autoTune（无 key/开关关闭时静默同 done 路径）
@@ -652,7 +728,10 @@ export class TaskManager {
       const taskView = { ...taskRow, progress: synthesizeProgress(rowsNow), targets: rowsNow };
       const report = await checkTarget({ target: freshTarget, task: taskView, manifest, targetDir: outDir, params });
       if (!report) return null;
-      await store.updateTarget(target.id, { integrity: report });
+      const integritySaved = await store.updateTarget(target.id, {
+        integrity: report, whereLeaseOwner: this.workerId, whereStatuses: ['running'],
+      });
+      if (!integritySaved) return null; // 租约已被接管：不再写完整性报告/补发事件（新持有者接管）
       const bad = (report.checks || []).filter(c => !c.ok).map(c => c.type);
       await this.#event(task.id, target.id, report.passed ? 'info' : 'warn',
         `完整性校验${report.passed ? '通过' : `未通过（${bad.join('/') || '未知原因'}）`}`,
@@ -726,7 +805,8 @@ export class TaskManager {
       // 要么整体发生在本写之后，不存在「读到旧值又覆写新值」的窗口。
       const cur = store.getTarget(target.id);
       const merged = { ...(pick(cur, 'params') || {}), ...sug, autoTuned: true };
-      await store.updateTarget(target.id, { params: merged });
+      const tunedSaved = await store.updateTarget(target.id, { params: merged, whereLeaseOwner: this.workerId });
+      if (!tunedSaved) return; // 租约已被接管：不写参数、不补发事件
       await this.#event(target.taskId, target.id, 'info',
         `autoTune：LLM 建议已应用（${reason || '无理由'}）：${Object.entries(sug).map(([k, v]) => `${k}=${v}`).join(', ')}`);
     } catch { /* 静默 */ }
@@ -1045,7 +1125,10 @@ export class TaskManager {
       const store = await this.#store();
       const task = await store.getTask(taskId);
       if (!task) { // 任务行已删除（维护清理竞态）：只写目标终态，不做任务级收敛
-        try { await store.updateTarget(targetId, targetPatch); } catch { /* 目标行同样被删：无可写 */ }
+        try {
+          const only = await store.updateTarget(targetId, targetPatch);
+          if (only === null) return { target: null, taskFinished: false, total: 0, conditionFailed: true };
+        } catch { /* 目标行同样被删：无可写 */ }
         return { target: null, taskFinished: false, total: 0, taskMissing: true };
       }
       return await store.finishTargetAndTask({
@@ -1053,8 +1136,12 @@ export class TaskManager {
         buildSummary: (rows) => this.#buildSummary(rows),
       });
     } catch (e) { // 事务失败：尽力把目标终态单独落库（收敛交由后续 #finishTaskIfTerminal 幂等补做）
-      try { await (await this.#store()).updateTarget(targetId, targetPatch); } catch { /* ignore */ }
-      return { target: null, taskFinished: false, total: 0, error: e?.message || String(e) };
+      let conditionFailed = false;
+      try {
+        const only = await (await this.#store()).updateTarget(targetId, targetPatch);
+        if (only === null) conditionFailed = true;
+      } catch { /* ignore */ }
+      return { target: null, taskFinished: false, total: 0, error: e?.message || String(e), ...(conditionFailed ? { conditionFailed: true } : {}) };
     }
   }
   // 原子收敛（store.finishTargetAndTask）成功后的镜像+终态事件补发：终态写已在事务内完成，

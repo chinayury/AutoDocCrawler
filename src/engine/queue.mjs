@@ -451,14 +451,15 @@ export class TaskQueue {
   // 落库 nextRunAt 必须 await：原实现 fire-and-forget 与调用方紧随其后的 updateTarget({status:'pending'}) 竞态，
   // 两次 UPDATE 谁后写不确定——nextRunAt 可能被随后那次不带 nextRunAt 的 patch 前的旧值覆盖逻辑顺序颠倒，
   // 实际表现为退避时刻偶发丢失（目标被立即重领）。改为 async 后调用方 awaited，顺序确定。
-  async scheduleRetry(target, err, attempt) {
+  async scheduleRetry(target, err, attempt, cond = null) {
     void err;
     const pj = target?.params && typeof target.params === 'object' ? target.params : (safeJsonParse(target?.paramsJson ?? target?.params_json, {}) || {});
     const base = Math.max(0, Number(pj.retryBaseMs ?? this.retryBaseMs) || 0);
     const nextRunAt = Date.now() + base * (2 ** attempt) + Math.floor(Math.random() * 501);
     try {
       const { updateTarget } = await import('../db/store.mjs');
-      await updateTarget(target.id, { nextRunAt });
+      // cond 为可选前置条件（透传 updateTarget 的 whereLeaseOwner/whereStatuses）：租约已丢时退避写不生效
+      await updateTarget(target.id, cond ? { nextRunAt, ...cond } : { nextRunAt });
     } catch { /* DB 抖动：下一次 claim 不受影响（退避值已返回给调用方记事件） */ }
     return nextRunAt;
   }

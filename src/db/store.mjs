@@ -299,13 +299,49 @@ const TARGET_PATCH = {
   result: 'result_json', integrity: 'integrity_json', error: 'error', nextRunAt: 'next_run_at',
   leaseOwner: 'lease_owner', leaseExpiresAt: 'lease_expires_at', siteName: 'site_name', outputDir: 'output_dir',
 };
+// 目标行更新。patch.whereStatuses / patch.whereLeaseOwner 为可选前置条件（与 updateTask.whereStatuses 同口径）：
+// 带条件时 UPDATE 仅当行仍满足条件才生效——changes===0 且行仍存在 → 返回 null（条件未满足，如实回报未生效）。
+// 供租约丢失/并发接管场景下的条件写：失去租约的 worker 不得覆盖新持有者的状态。不带条件时与旧行为逐字一致。
 export function updateTarget(id, patch = {}) {
+  let p = patch;
+  const whereStatuses = Array.isArray(p.whereStatuses) ? p.whereStatuses.map(String) : null;
+  const hasLeaseCond = Object.prototype.hasOwnProperty.call(p, 'whereLeaseOwner');
+  const whereLeaseOwner = hasLeaseCond ? p.whereLeaseOwner : undefined;
+  if (whereStatuses || hasLeaseCond) {
+    p = { ...p };
+    if (whereStatuses) delete p.whereStatuses;
+    if (hasLeaseCond) delete p.whereLeaseOwner;
+  }
   const sets = [], args = [];
-  applyPatch(patch, TARGET_PATCH, sets, args);
+  applyPatch(p, TARGET_PATCH, sets, args);
+  const conds = [], condArgs = [];
+  if (whereStatuses && whereStatuses.length) {
+    conds.push(`status IN (${whereStatuses.map(() => '?').join(',')})`);
+    condArgs.push(...whereStatuses);
+  }
+  if (hasLeaseCond) {
+    if (whereLeaseOwner === null) conds.push('lease_owner IS NULL');
+    else { conds.push('lease_owner = ?'); condArgs.push(whereLeaseOwner); }
+  }
   if (sets.length) {
-    const r = run(`UPDATE task_targets SET ${sets.join(', ')}, updated_at = ? WHERE id = ?`, ...args, nowMs(), id);
-    if (!r.changes) throw new Error('task_targets 行不存在: ' + id);
-  } else requireRow('task_targets', id);
+    const cond = conds.length ? ` AND ${conds.join(' AND ')}` : '';
+    const r = run(`UPDATE task_targets SET ${sets.join(', ')}, updated_at = ? WHERE id = ?${cond}`, ...args, nowMs(), id, ...condArgs);
+    if (!r.changes) {
+      if (conds.length) { // 区分「行不存在」与「前置条件不满足」：后者是并发接管下的正常结果，不该抛错惊动调用方
+        const cur = get('SELECT id FROM task_targets WHERE id = ?', id);
+        if (cur) return null;
+      }
+      throw new Error('task_targets 行不存在: ' + id);
+    }
+  } else {
+    if (conds.length) {
+      const cur = get('SELECT * FROM task_targets WHERE id = ?', id);
+      if (!cur) throw new Error('task_targets 行不存在: ' + id);
+      const row = mapRow('task_targets', cur);
+      if (whereStatuses && whereStatuses.length && !whereStatuses.includes(String(row.status))) return null;
+      if (hasLeaseCond && (row.leaseOwner ?? null) !== (whereLeaseOwner ?? null)) return null;
+    } else requireRow('task_targets', id);
+  }
   return getTarget(id);
 }
 // 原子领取：租约防重复执行。WHERE id AND status='pending' 的 changes===1 才算领到
@@ -402,6 +438,9 @@ const TARGET_TERMINAL_STATUSES = ['done', 'failed', 'skipped', 'canceled'];
 export function finishTargetAndTask({ targetId, taskId, targetPatch = {}, buildSummary } = {}) {
   return tx(() => {
     const target = updateTarget(targetId, targetPatch);
+    // 条件写未生效（targetPatch 带 whereLeaseOwner/whereStatuses 且行已被并发接管/改写）：不写目标也不收敛任务，
+    // 如实回报 conditionFailed——由新持有者完成收敛
+    if (!target) return { target: null, taskFinished: false, total: 0, conditionFailed: true };
     const rows = listTargets(taskId);
     const ret = { target, taskFinished: false, total: rows.length };
     // P2 修复（2026-10-15 收口三轮）：空目标行集合时不收敛。原实现 `failed === rows.length` 在
