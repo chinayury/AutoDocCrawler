@@ -276,3 +276,9 @@
 - 执行路径状态写改为条件写：结果、完成、失败、重试、取消、周期归档、完整性报告与 autoTune 参数写均带租约归属（及运行状态）前置条件；条件不满足时放弃写入，由新持有者完成收敛。`updateTarget` 支持 `whereLeaseOwner` / `whereStatuses`，`finishTargetAndTask` 在条件未满足时返回 `conditionFailed` 且不收敛任务；`TaskQueue.scheduleRetry` 支持透传条件。
 - 新增 `tests/unit-lease-loss.mjs` 并接入 `npm run test:unit`：覆盖续约语义、条件写、任务收敛门禁、心跳回调与本地文档站并发租约丢失场景。
 
+
+## [v0.2.13] 2027-01-02 · tar 依赖安全升级
+
+- 将 `tar` 由 8.1.7 升至 8.2.5，修复两条 moderate 级公告：GHSA-4fq2-59rh-c7cw（Linux/macOS 解包时符号链接可指向解包目录之外，影响 repo 镜像与知识库下载通道对外部归档的 `tar.x`）与 GHSA-q375-c72j-q2hj（Windows 盘符根路径绕过 `preservePaths:false`，影响产物直链打包 `tar.c` 与 Windows 源码包构建）。
+- 调用面复核：`tar.x`（含条目/字节上限 filter）与 `tar.c`（Web Stream + `Readable.fromWeb` 适配）签名不变，业务代码零改动；`npm audit --omit=dev` 恢复 0 漏洞。
+- 修复 `tests/unit-publisher.mjs` 跨年缺陷：uploadImage 键形态断言原写死 `wp-media/2026` 前缀，2027 年起必然失败；改为按运行时年月（yyyyMM）动态断言，检查语义不变。

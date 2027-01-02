@@ -177,11 +177,12 @@ const { signRequest, createMinioClient } = await import('../src/publisher/minioS
   const r2 = await mc.putObject({ key: 'wp-media/202610/aaa.png', body, contentType: 'image/png' });
   ok(r2.existed && state.puts === 1, '重复对象 HEAD 命中跳过（幂等）');
   ok(r2.url === `http://127.0.0.1:${port}/dev-bucket/wp-media/202610/aaa.png`, 'publicUrl 拼接');
-  // uploadImage：内容哈希键 + content-type
+  // uploadImage：内容哈希键 + content-type（年月段随运行时日期，断言用当前年月而非写死年份——2027 跨年时写死 '2026' 必失败）
   const tmpImg = join(ROOT, 'data', 'tmp-publisher-img.png');
   await writeFile(tmpImg, body);
   const r3 = await mc.uploadImage(tmpImg);
-  ok(r3.key.startsWith('wp-media/2026') && r3.key.endsWith('.png'), `uploadImage 键形态（${r3.key}）`);
+  const ym = `${new Date().getFullYear()}${String(new Date().getMonth() + 1).padStart(2, '0')}`;
+  ok(r3.key.startsWith(`wp-media/${ym}/`) && r3.key.endsWith('.png'), `uploadImage 键形态（${r3.key}）`);
   eq(r3.contentType, 'image/png', 'uploadImage content-type');
   mc.close(); srv.close();
 }
